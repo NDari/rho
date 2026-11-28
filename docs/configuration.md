@@ -112,7 +112,8 @@ For example, to also offer the search tools in normal sessions:
 | `type` | `openai-compat` (Chat Completions, default), `openai-responses` (Responses API) or `anthropic` (Messages API) |
 | `base_url` | API root, e.g. `http://localhost:9931/v1` (for `anthropic`, without `/v1`) |
 | `api_key_env` | environment variable holding the API key |
-| `api_key` | a raw key (works, but Rho warns; prefer `api_key_env`) |
+| `api_key_keyring` | the account the API key is stored under in the system keychain, used when the `api_key_env` variable is not set; see API keys in the keychain |
+| `api_key` | a raw key (works, but Rho warns; prefer `api_key_env` or `api_key_keyring`) |
 | `flavor` | endpoint-specific handling; `gemini` is detected automatically |
 | `headers` | extra HTTP headers |
 | `requests_per_minute`, `tokens_per_minute` | wait before sending a request that would exceed these limits (0, the default, means no limit) |
@@ -131,6 +132,29 @@ Built-in providers you can use without configuring them (set the API key variabl
 | `anthropic` | `https://api.anthropic.com` (Messages API) | `ANTHROPIC_API_KEY` |
 
 Without an entry in `models` you can still use any model as `provider/name`, e.g. `rho --model openrouter/qwen/qwen3-coder`. Ad-hoc models assume a 128k context window.
+
+## API keys in the keychain
+
+Instead of an environment variable, a key can live in the system keychain: the login Keychain on macOS, the Secret Service on Linux (GNOME Keyring, KWallet or KeePassXC) and the Credential Manager on Windows. Store it once, under an account name of your choice:
+
+```sh
+rho key set openrouter            # asks for the key without echoing it
+echo "$KEY" | rho key set openrouter   # or reads it from stdin
+```
+
+and point the provider at it in the global config:
+
+```jsonc
+{
+	"providers": {
+		"openrouter": {
+			"api_key_keyring": "openrouter",
+		},
+	},
+}
+```
+
+Rho uses `api_key` if set, then the `api_key_env` variable if it is set, then the keychain, so a variable still overrides a stored key. `rho key rm openrouter` removes the key. In the GUI, a provider's settings have a field to store the key and show whether one is stored. Linux machines without a desktop session (servers, SSH, containers) usually have no keychain; use `api_key_env` there.
 
 ## Anthropic
 

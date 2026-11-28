@@ -82,7 +82,7 @@ func newRootCmd() *cobra.Command {
 			return yaegihost.Main(args[0])
 		},
 	})
-	cmd.AddCommand(newUpdateCmd(), newInitCmd(), newDocsCmd(), newExportCmd())
+	cmd.AddCommand(newUpdateCmd(), newInitCmd(), newDocsCmd(), newExportCmd(), newKeyCmd())
 	return cmd
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/provider/registry"
+	"github.com/NDari/rho/core/secret"
 	"github.com/NDari/rho/core/theme"
 	"github.com/NDari/rho/core/tools"
 )
@@ -24,6 +25,10 @@ type KeyStatus struct {
 	Set bool `json:"set,omitempty"`
 	// Raw reports a key stored in the config file.
 	Raw bool `json:"raw,omitempty"`
+	// Keyring is the keychain account the key is read from ("" when none
+	// is set up), and Stored reports whether a key is stored under it.
+	Keyring string `json:"keyring,omitempty"`
+	Stored  bool   `json:"stored,omitempty"`
 }
 
 // ConfigForm is what the settings view shows: both config files, the
@@ -86,7 +91,11 @@ func (b *Bridge) ConfigForm() (ConfigForm, error) {
 		pc, _ := pv.(map[string]any)
 		env, _ := pc["api_key_env"].(string)
 		raw, _ := pc["api_key"].(string)
-		f.Keys[name] = KeyStatus{Env: env, Set: env != "" && os.Getenv(env) != "", Raw: raw != ""}
+		account, _ := pc["api_key_keyring"].(string)
+		f.Keys[name] = KeyStatus{
+			Env: env, Set: env != "" && os.Getenv(env) != "", Raw: raw != "",
+			Keyring: account, Stored: account != "" && secret.Stored(account),
+		}
 	}
 	if path := p.ProjectFile(); path != "" {
 		f.ProjectRoot = p.ProjectRoot
@@ -139,6 +148,17 @@ func (b *Bridge) TestProvider(ctx context.Context, name string, fields map[strin
 		return nil, errors.New("the server did not answer within 15 seconds")
 	}
 	return models, err
+}
+
+// StoreKey stores key in the system keychain under account, replacing
+// any stored key. The config refers to it with api_key_keyring.
+func (b *Bridge) StoreKey(account, key string) error {
+	return secret.Set(account, key)
+}
+
+// RemoveKey removes the key stored in the system keychain under account.
+func (b *Bridge) RemoveKey(account string) error {
+	return secret.Delete(account)
 }
 
 // OpenConfigFile opens the global or project config file in the default

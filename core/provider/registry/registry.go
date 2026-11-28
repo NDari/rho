@@ -3,6 +3,7 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/NDari/rho/core/provider/anthropic"
 	"github.com/NDari/rho/core/provider/openaicompat"
 	"github.com/NDari/rho/core/provider/ratelimit"
+	"github.com/NDari/rho/core/secret"
 )
 
 // expandHome expands a leading "~/" in a path.
@@ -97,12 +99,9 @@ func ListModels(ctx context.Context, name string, pc config.Provider) ([]provide
 
 // build creates the provider pc describes, without rate limits.
 func build(name string, pc config.Provider) (provider.Provider, error) {
-	key := pc.APIKey
-	if key == "" && pc.APIKeyEnv != "" {
-		key = os.Getenv(pc.APIKeyEnv)
-		if key == "" {
-			return nil, fmt.Errorf("provider %q: environment variable %s is not set", name, pc.APIKeyEnv)
-		}
+	key, err := apiKey(name, pc)
+	if err != nil {
+		return nil, err
 	}
 	opts := openaicompat.Options{
 		Name:     name,
@@ -136,4 +135,36 @@ func (r *Registry) Set(name string, p provider.Provider) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.providers[name] = p
+}
+
+// apiKey returns the key for the provider pc describes: api_key, else the
+// api_key_env variable, else the key stored in the system keychain under
+// api_key_keyring. The variable comes before the keychain so it can
+// override a stored key (in CI, for example).
+func apiKey(name string, pc config.Provider) (string, error) {
+	if pc.APIKey != "" {
+		return pc.APIKey, nil
+	}
+	if pc.APIKeyEnv != "" {
+		if key := os.Getenv(pc.APIKeyEnv); key != "" {
+			return key, nil
+		}
+	}
+	if pc.APIKeyKeyring != "" {
+		key, err := secret.Get(pc.APIKeyKeyring)
+		if err == nil {
+			return key, nil
+		}
+		if errors.Is(err, secret.ErrNotFound) {
+			return "", fmt.Errorf("provider %q: %w; store one with: rho key set %s", name, err, pc.APIKeyKeyring)
+		}
+		if pc.APIKeyEnv != "" {
+			return "", fmt.Errorf("provider %q: environment variable %s is not set, and the key could not be read: %w", name, pc.APIKeyEnv, err)
+		}
+		return "", fmt.Errorf("provider %q: %w; where there is no keychain (over SSH, in a container), use api_key_env", name, err)
+	}
+	if pc.APIKeyEnv != "" {
+		return "", fmt.Errorf("provider %q: environment variable %s is not set", name, pc.APIKeyEnv)
+	}
+	return "", nil
 }

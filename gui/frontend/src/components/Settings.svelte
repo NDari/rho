@@ -91,8 +91,10 @@
   function keyText(name: string): string {
     const k = form?.keys?.[name];
     if (k?.raw) return "key stored in the file";
+    if (k?.env && k.set) return `${k.env} is set`;
+    if (k?.keyring) return k.stored ? "key in the keychain" : "no key in the keychain";
     if (!k?.env) return "no API key";
-    return k.set ? `${k.env} is set` : `${k.env} is not set`;
+    return `${k.env} is not set`;
   }
 
   async function openFile() {

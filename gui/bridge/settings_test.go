@@ -9,7 +9,45 @@ import (
 
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/config"
+	"github.com/NDari/rho/core/secret"
 )
+
+func TestKeychainKey(t *testing.T) {
+	secret.UseMemory()
+	b, _ := newTestBridge(t)
+	f, err := b.ConfigForm()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SaveConfig(false, f.Global.Version, []config.Edit{
+		{Kind: config.EditProvider, Name: "local", Fields: map[string]any{"base_url": "http://localhost:9931/v1", "api_key_keyring": "local"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stored := func() KeyStatus {
+		t.Helper()
+		f, err := b.ConfigForm()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Keys["local"]
+	}
+	if k := stored(); k.Keyring != "local" || k.Stored {
+		t.Errorf("before StoreKey: %+v", k)
+	}
+	if err := b.StoreKey("local", "sk-test"); err != nil {
+		t.Fatal(err)
+	}
+	if k := stored(); !k.Stored {
+		t.Errorf("after StoreKey: %+v", k)
+	}
+	if err := b.RemoveKey("local"); err != nil {
+		t.Fatal(err)
+	}
+	if k := stored(); k.Stored {
+		t.Errorf("after RemoveKey: %+v", k)
+	}
+}
 
 func TestConfigFormAndSave(t *testing.T) {
 	b, _ := newTestBridge(t)

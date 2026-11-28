@@ -2,13 +2,72 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/provider/fake"
+	"github.com/NDari/rho/core/secret"
 )
+
+func TestAPIKey(t *testing.T) {
+	secret.UseMemory()
+	if err := secret.Set("stored", "sk-keychain"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RHO_TEST_SET_KEY", "sk-env")
+	t.Setenv("RHO_TEST_UNSET_KEY", "")
+	tests := []struct {
+		name    string
+		pc      config.Provider
+		want    string
+		wantErr string
+	}{
+		{"none", config.Provider{}, "", ""},
+		{"raw first", config.Provider{APIKey: "sk-raw", APIKeyEnv: "RHO_TEST_SET_KEY", APIKeyKeyring: "stored"}, "sk-raw", ""},
+		{"variable before keychain", config.Provider{APIKeyEnv: "RHO_TEST_SET_KEY", APIKeyKeyring: "stored"}, "sk-env", ""},
+		{"keychain when the variable is unset", config.Provider{APIKeyEnv: "RHO_TEST_UNSET_KEY", APIKeyKeyring: "stored"}, "sk-keychain", ""},
+		{"keychain alone", config.Provider{APIKeyKeyring: "stored"}, "sk-keychain", ""},
+		{"variable unset", config.Provider{APIKeyEnv: "RHO_TEST_UNSET_KEY"}, "", "RHO_TEST_UNSET_KEY is not set"},
+		{"nothing stored", config.Provider{APIKeyEnv: "RHO_TEST_UNSET_KEY", APIKeyKeyring: "missing"}, "", "rho key set missing"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := apiKey("p", tt.pc)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want one mentioning %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("apiKey = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAPIKeyNoKeychain(t *testing.T) {
+	secret.UseFailing(errors.New("no session bus"))
+	defer secret.UseMemory()
+	t.Setenv("RHO_TEST_UNSET_KEY", "")
+	tests := []struct {
+		pc   config.Provider
+		want string
+	}{
+		{config.Provider{APIKeyKeyring: "stored"}, "use api_key_env"},
+		{config.Provider{APIKeyEnv: "RHO_TEST_UNSET_KEY", APIKeyKeyring: "stored"}, "RHO_TEST_UNSET_KEY is not set"},
+	}
+	for _, tt := range tests {
+		_, err := apiKey("p", tt.pc)
+		if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "no session bus") {
+			t.Errorf("%+v: err = %v, want one mentioning %q and the keychain's error", tt.pc, err, tt.want)
+		}
+	}
+}
 
 func TestListModels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,5 +126,25 @@ func TestSetConfig(t *testing.T) {
 	}
 	if got, _ := r.Get("f"); got != f {
 		t.Error("a provider set directly was dropped")
+	}
+}
+
+func TestKeychainKeySent(t *testing.T) {
+	secret.UseMemory()
+	if err := secret.Set("local", "sk-keychain"); err != nil {
+		t.Fatal(err)
+	}
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"object": "list", "data": []}`))
+	}))
+	defer srv.Close()
+	if _, err := ListModels(context.Background(), "local", config.Provider{BaseURL: srv.URL + "/v1", APIKeyKeyring: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer sk-keychain" {
+		t.Errorf("Authorization = %q", auth)
 	}
 }

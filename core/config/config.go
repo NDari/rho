@@ -63,6 +63,10 @@ type Provider struct {
 	APIKeyEnv string `json:"api_key_env"`
 	// APIKey is a raw key. Allowed, but discouraged (a warning is emitted).
 	APIKey string `json:"api_key"`
+	// APIKeyKeyring is the account the key is stored under in the system
+	// keychain (service "rho"). It is used when api_key is not set and the
+	// api_key_env variable is not set either.
+	APIKeyKeyring string `json:"api_key_keyring"`
 	// Flavor enables endpoint-specific handling. "gemini" is detected
 	// automatically from the base URL.
 	Flavor string `json:"flavor"`
@@ -339,7 +343,7 @@ func Load(p Paths) (Config, []string, error) {
 	}
 	for name, prov := range cfg.Providers {
 		if prov.APIKey != "" {
-			warnings = append(warnings, fmt.Sprintf("provider %q stores a raw api_key in config; prefer api_key_env", name))
+			warnings = append(warnings, fmt.Sprintf("provider %q stores a raw api_key in config; prefer api_key_env or api_key_keyring", name))
 		}
 	}
 	return cfg, warnings, cfg.Validate()
@@ -529,6 +533,9 @@ func mergeProvider(base, over Provider, defined func(string) bool) Provider {
 	}
 	if defined("api_key") {
 		out.APIKey = over.APIKey
+	}
+	if defined("api_key_keyring") {
+		out.APIKeyKeyring = over.APIKeyKeyring
 	}
 	if defined("flavor") {
 		out.Flavor = over.Flavor

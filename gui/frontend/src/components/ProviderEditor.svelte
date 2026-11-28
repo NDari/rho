@@ -51,12 +51,55 @@
 
   const key = $derived(name ? form.keys?.[name] : undefined);
   const keyEnv = $derived(String(vals.api_key_env ?? (project ? effective?.api_key_env : defaults?.api_key_env) ?? ""));
+  // The keychain account the key is read from: the one set here or, in a
+  // project, the global config's.
+  const keyAccount = $derived(String(vals.api_key_keyring ?? (project ? effective?.api_key_keyring : defaults?.api_key_keyring) ?? ""));
+  // storedAs records what StoreKey and RemoveKey did since the form loaded.
+  let storedAs = $state<Record<string, boolean>>({});
+  const keyStored = $derived(
+    !!keyAccount && (storedAs[keyAccount] ?? (!!name && key?.keyring === keyAccount && !!key?.stored)),
+  );
+  let newKey = $state("");
+  let keyMsg: { ok: boolean; text: string } | null = $state(null);
+  let keyBusy = $state(false);
   const shownFields = $derived(fields.filter((f) => !f.advanced || advanced || (!project && vals[f.key] !== undefined)));
 
   function set(k: string, v: unknown) {
     if (v === null || v === undefined) delete vals[k];
     else vals[k] = v;
     test = null;
+  }
+
+  async function storeKey() {
+    const account = keyAccount || (name ?? newName.trim());
+    if (!account) {
+      keyMsg = { ok: false, text: "Name the provider first." };
+      return;
+    }
+    keyBusy = true;
+    try {
+      await Bridge.StoreKey(account, newKey);
+      storedAs[account] = true;
+      newKey = "";
+      const unsaved = !vals.api_key_keyring;
+      if (unsaved) set("api_key_keyring", account);
+      keyMsg = { ok: true, text: `Stored in the system keychain under "${account}".` + (unsaved ? " Save the provider to use it." : "") };
+    } catch (err) {
+      keyMsg = { ok: false, text: err instanceof Error ? err.message : String(err) };
+    }
+    keyBusy = false;
+  }
+
+  async function removeKey() {
+    keyBusy = true;
+    try {
+      await Bridge.RemoveKey(keyAccount);
+      storedAs[keyAccount] = false;
+      keyMsg = { ok: true, text: `Removed the key stored under "${keyAccount}".` };
+    } catch (err) {
+      keyMsg = { ok: false, text: err instanceof Error ? err.message : String(err) };
+    }
+    keyBusy = false;
   }
 
   function holder(f: Field): unknown {
@@ -175,12 +218,33 @@
         {#if f.key === "api_key_env" && keyEnv}
           {#if name && key?.env === keyEnv && key?.set}
             <div class="ok">{keyEnv} is set.</div>
-          {:else if name && key?.env === keyEnv}
+          {:else if name && key?.env === keyEnv && !keyStored}
             <div class="warn">
               {keyEnv} is not set where the GUI can see it. Variables set only in your shell's startup files don't reach apps
               started from the desktop; set it in your desktop session's environment, or start rho-gui from a terminal.
             </div>
           {/if}
+        {/if}
+        {#if f.key === "api_key_keyring" && !project}
+          {#if keyAccount && keyStored}
+            <div class="ok">
+              A key is stored under "{keyAccount}".
+              <button class="link" onclick={() => void removeKey()} disabled={keyBusy}>Remove it</button>
+            </div>
+          {:else if keyAccount && name && key?.keyring === keyAccount}
+            <div class="warn">No key is stored under "{keyAccount}".</div>
+          {/if}
+          <div class="keyrow">
+            <input
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              bind:value={newKey}
+              placeholder={keyStored ? "a new key to replace it" : "paste the API key"}
+            />
+            <button onclick={() => void storeKey()} disabled={keyBusy || !newKey.trim()}>Store in keychain</button>
+          </div>
+          {#if keyMsg}<div class={keyMsg.ok ? "ok" : "err"}>{keyMsg.text}</div>{/if}
         {/if}
         {#if f.description}<div class="desc">{f.description}</div>{/if}
       </div>
@@ -334,6 +398,16 @@
     white-space: pre-wrap;
     margin: 0;
     font-family: var(--font);
+  }
+  .keyrow {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+    max-width: 420px;
+  }
+  .keyrow input {
+    flex: 1;
+    min-width: 0;
   }
   .link {
     align-self: flex-start;

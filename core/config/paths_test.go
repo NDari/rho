@@ -134,6 +134,14 @@ func TestLoadMergesBuiltinProvider(t *testing.T) {
 	}
 }
 `, func(p *Provider) { p.APIKeyEnv = "MY_KEY"; p.Flavor = "gemini" }},
+		{"keychain account keeps the key variable", `{
+	"providers": {
+		"openai": {
+			"api_key_keyring": "openai"
+		}
+	}
+}
+`, func(p *Provider) { p.APIKeyKeyring = "openai" }},
 		{"type", `{
 	"providers": {
 		"openai": {
