@@ -76,6 +76,8 @@ func (e *env) start(t *testing.T, args ...string) *proc {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	// Wait closes the pipe, so it runs only after every line has been read;
+	// calling it concurrently can drop the last lines.
 	go func() {
 		defer close(p.lines)
 		sc := bufio.NewScanner(out)
@@ -86,12 +88,13 @@ func (e *env) start(t *testing.T, args ...string) *proc {
 				p.lines <- m
 			}
 		}
+		_ = cmd.Wait()
+		close(p.done)
 	}()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		<-p.done
 	})
-	go func() { _ = cmd.Wait(); close(p.done) }()
 	return p
 }
 
