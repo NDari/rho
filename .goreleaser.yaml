@@ -103,6 +103,13 @@ archives:
       - docs/configuration.md
       - docs/extensions.md
       - docs/gui.md
+      # The licences of the fonts rho-gui embeds.
+      - src: gui/frontend/src/assets/fonts/README.md
+        dst: fonts/README.md
+      - src: gui/frontend/src/assets/fonts/OFL.txt
+        dst: fonts/OFL.txt
+      - src: gui/frontend/src/assets/fonts/LICENSE-NerdFonts.txt
+        dst: fonts/LICENSE-NerdFonts.txt
       - src: gui/build/linux/io.github.ndari.rho.desktop
         dst: linux/io.github.ndari.rho.desktop
       - src: gui/build/appicon.svg
@@ -114,6 +121,12 @@ archives:
     formats: [tar.gz]
     files:
       - LICENSE
+      - src: gui/frontend/src/assets/fonts/README.md
+        dst: fonts/README.md
+      - src: gui/frontend/src/assets/fonts/OFL.txt
+        dst: fonts/OFL.txt
+      - src: gui/frontend/src/assets/fonts/LICENSE-NerdFonts.txt
+        dst: fonts/LICENSE-NerdFonts.txt
 
 # Signs and notarizes the macOS binaries when the Apple credentials are
 # set as secrets (see docs/releasing.md).

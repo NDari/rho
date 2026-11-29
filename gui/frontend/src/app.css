@@ -2,9 +2,50 @@
    runtime. These are the default light and dark themes (github-light and
    gruvbox-dark), used until then and on the setup screen. */
 
+/* The monospace font is bundled (see assets/fonts/README.md): JetBrains
+   Mono NL, with Nerd Font icons for the code points it lacks, each one
+   cell wide. The icons are declared for every weight and style so the
+   browser does not fake bold or italic icons. */
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("./assets/fonts/JetBrainsMonoNL-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("./assets/fonts/JetBrainsMonoNL-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("./assets/fonts/JetBrainsMonoNL-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "JetBrains Mono NL";
+  src: url("./assets/fonts/JetBrainsMonoNL-BoldItalic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Rho Nerd Font Icons";
+  src: url("./assets/fonts/NerdFontIcons.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Rho Nerd Font Icons";
+  src: url("./assets/fonts/NerdFontIcons.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+}
+
 :root {
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --mono: "JetBrains Mono NL", "Rho Nerd Font Icons", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --radius: 8px;
   color-scheme: light;
   --accent: #0969da;

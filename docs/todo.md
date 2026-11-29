@@ -16,7 +16,9 @@ In order of how much they matter for adoption:
 
 Smaller: an optional `powershell` tool so Windows works without Git Bash (as in pi), a note to the model after the third identical tool error in a row, a web fetch tool, and images in the TUI.
 
-GUI font: package JetBrains Mono Nerd Font (the Mono variant, whose icons are one cell wide) in the GUI's frontend assets and load it with `@font-face`, so code and tool output look the same, icons included, on every OS without installing anything. Ship its licence (SIL OFL 1.1) and Nerd Fonts' licence for the icon sets, and check the size: roughly 1 MB per style as WOFF2, so 4 to 5 MB for regular, bold, italic and bold italic. A lighter option is to ship only Symbols Nerd Font Mono and list it after the code font, so only the icons come from it. Picking from the system fonts instead would need the list from Go, since WebKit (macOS, Linux) has no `queryLocalFonts()`.
+GUI font. **Done:** JetBrains Mono NL with the icons of JetBrainsMonoNL Nerd Font Mono, bundled with the GUI (spec §18).
+
+Licences of the Go dependencies in the downloads: `rho` and `rho-gui` compile in many modules (MIT, BSD, Apache 2.0 among them), whose licences ask for their notices, and Apache's `NOTICE` files, to come with binary copies. The release archives and `Rho.app` carry only Rho's `LICENSE` (and the GUI's font licences). Google's `go-licenses` could gather them at release time (`go-licenses save` for each binary, or `go-licenses report` into one file), added to the archives and `Rho.app` like the font licences. It would be a new tool in the release workflow.
 
 ### Rho against pi on local models (measured 2026-11-23 to 25)
 

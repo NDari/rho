@@ -259,7 +259,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
   - Messages in the side thread never join the main branch.
   - `/back` appends a `checkout` to the main leaf. Optionally the user can carry back a short note (`aside_summary`), written by the user or generated on request.
   - Shares the main conversation's prefix, so it should benefit from prompt caching.
-- **Export** (`/export`, `rho export`): the conversation on the current branch as one self-contained HTML page, with thinking, tool calls and their results, diffs and compaction summaries, in the configured theme (with `system`, its light and dark themes, picked by the reader's system).
+- **Export** (`/export`, `rho export`): the conversation on the current branch as one self-contained HTML page, with thinking, tool calls and their results, diffs and compaction summaries, in the configured theme (with `system`, its light and dark themes, picked by the reader's system). It embeds no fonts, to stay small: monospace text uses JetBrains Mono when the reader has it installed, as the GUI does, and the system's monospace font otherwise.
 
 ## 8. Compaction
 
@@ -450,6 +450,7 @@ A desktop frontend built with [Wails](https://wails.io) v3. It is a frontend lik
 - Same capabilities as the TUI (§10): streaming markdown and thinking, tool cards with live output, diffs from the structured display data, status bar (model, context, cost, position), steering and follow-ups, the slash commands, prompt templates and extension commands.
 - Keys follow the TUI where it makes sense: Enter sends, Shift+Enter adds a line, while working Enter steers and Alt+Enter queues a follow-up, Esc cancels.
 - The same themes and `theme` setting as the TUI (§10); with `system` the GUI follows the system's light or dark mode. Highlight.js colors come from the theme's Chroma style.
+- Monospace text (code, tool output, diffs, the composer) uses a bundled font, so it looks the same on every system: JetBrains Mono NL 2.304, with the icons of JetBrainsMonoNL Nerd Font Mono (Nerd Fonts 3.5.1, one cell wide) in a separate file for the code points JetBrains Mono lacks, without Font Logos, whose licence is unclear. About 1.3 MB as WOFF2, in `gui/frontend/src/assets/fonts/` with their licences, which the GUI downloads and `Rho.app` also carry (`fonts/`). It is not configurable.
 - Ctrl+F searches the rendered transcript (what is on screen; collapsed tool output is not searched).
 - The window can switch to another project directory (`/open`, a native folder dialog) with a new session, without restarting.
 - A sidebar lists the project's sessions (newest first; a click resumes one), with **New session** at the top, the project folder (a click opens another) and **Settings** at the bottom. It can be hidden; the choice is remembered per browser profile.

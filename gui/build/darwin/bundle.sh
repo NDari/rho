@@ -37,6 +37,9 @@ for bin in rho-gui rho; do
   cp "$work/arm64/$bin" "$app/Contents/MacOS/$bin"
 done
 cp "$here/icons.icns" "$app/Contents/Resources/icons.icns"
+cp "$work/arm64/LICENSE" "$app/Contents/Resources/LICENSE"
+# The licences of the fonts rho-gui embeds.
+cp -R "$work/arm64/fonts" "$app/Contents/Resources/fonts"
 sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 
