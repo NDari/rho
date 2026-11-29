@@ -261,3 +261,31 @@ func TestIsConnReset(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptCacheKeySent(t *testing.T) {
+	for _, api := range []string{"chat", "responses"} {
+		for _, key := range []string{"", "rho-0123"} {
+			t.Run(api+" "+key, func(t *testing.T) {
+				var bodies []map[string]any
+				srv := sseServer(t, []string{chunk(`{"content":"ok"}`, "stop")}, &bodies)
+				defer srv.Close()
+				var p provider.Provider = New(Options{Name: "test", BaseURL: srv.URL})
+				if api == "responses" {
+					p = NewResponses(Options{Name: "test", BaseURL: srv.URL})
+				}
+				// The Responses reply is not valid here; only the body matters.
+				_, _ = p.Stream(context.Background(), provider.Request{Model: "m", Messages: []provider.Message{provider.UserText("hi")}, CacheKey: key}, func(provider.StreamEvent) {})
+				if len(bodies) == 0 {
+					t.Fatal("no request")
+				}
+				got, sent := bodies[0]["prompt_cache_key"]
+				if key == "" && sent {
+					t.Errorf("prompt_cache_key sent without a key: %v", got)
+				}
+				if key != "" && got != key {
+					t.Errorf("prompt_cache_key = %v, want %q", got, key)
+				}
+			})
+		}
+	}
+}

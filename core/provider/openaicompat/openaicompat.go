@@ -197,6 +197,9 @@ func (p *Provider) buildParams(req provider.Request) (openai.ChatCompletionNewPa
 	if len(req.Stop) > 0 {
 		params.Stop = openai.ChatCompletionNewParamsStopUnion{OfStringArray: req.Stop}
 	}
+	if req.CacheKey != "" {
+		params.PromptCacheKey = openai.String(req.CacheKey)
+	}
 	for _, t := range req.Tools {
 		var schema map[string]any
 		if len(t.Parameters) > 0 {

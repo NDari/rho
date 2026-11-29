@@ -30,6 +30,10 @@ type Request struct {
 	Thinking bool
 	// Stop lists sequences that end the response early.
 	Stop []string
+	// CacheKey, when set, is sent as prompt_cache_key by providers that
+	// support it, so the server routes a session's requests to the same
+	// cache.
+	CacheKey string
 }
 
 // StreamEventKind identifies a streaming delta.

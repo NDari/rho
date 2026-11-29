@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NDari/rho/core/jsonc"
 )
@@ -83,6 +84,20 @@ type Provider struct {
 	// data (including the wait for the first data) before the request is
 	// treated as stalled and retried. 0 means 300; negative disables it.
 	StreamIdleTimeout int `json:"stream_idle_timeout"`
+	// IdleCompaction compacts the conversation while the provider's
+	// prompt cache is still warm, shortly before it expires, so the next
+	// turn does not write the whole context to the cache again.
+	IdleCompaction bool `json:"idle_compaction"`
+	// IdleCompactionMinTokens is the smallest context idle compaction
+	// compacts. 0 means DefaultIdleCompactionMinTokens.
+	IdleCompactionMinTokens int `json:"idle_compaction_min_tokens"`
+	// CacheTTL is how many seconds the provider keeps a prompt cached
+	// after the request that last used it. 0 means DefaultCacheTTL.
+	CacheTTL int `json:"cache_ttl"`
+	// PromptCacheKey sends a key derived from the session id as
+	// prompt_cache_key, so the server can route a session's requests to
+	// the same cache (openai-compat and openai-responses only).
+	PromptCacheKey bool `json:"prompt_cache_key"`
 
 	// Defaults for this provider's models; see Model.
 	ToolFormat     string `json:"tool_format"`
@@ -93,6 +108,32 @@ type Provider struct {
 	// Models are the models used through this provider. Load moves them
 	// to Config.Models.
 	Models []Model `json:"models"`
+}
+
+// Defaults for the prompt cache settings of a provider.
+const (
+	DefaultIdleCompactionMinTokens = 50000
+	DefaultCacheTTL                = 300
+)
+
+// IdleCompactionLead is how long before the prompt cache expires idle
+// compaction starts, so its request reaches the server in time.
+const IdleCompactionLead = 30 * time.Second
+
+// IdleCompactionMin returns the smallest context idle compaction compacts.
+func (p Provider) IdleCompactionMin() int {
+	if p.IdleCompactionMinTokens > 0 {
+		return p.IdleCompactionMinTokens
+	}
+	return DefaultIdleCompactionMinTokens
+}
+
+// CacheLifetime returns how long the provider keeps a prompt cached.
+func (p Provider) CacheLifetime() time.Duration {
+	if p.CacheTTL > 0 {
+		return time.Duration(p.CacheTTL) * time.Second
+	}
+	return DefaultCacheTTL * time.Second
 }
 
 // Tool formats.
@@ -555,6 +596,18 @@ func mergeProvider(base, over Provider, defined func(string) bool) Provider {
 	if defined("stream_idle_timeout") {
 		out.StreamIdleTimeout = over.StreamIdleTimeout
 	}
+	if defined("idle_compaction") {
+		out.IdleCompaction = over.IdleCompaction
+	}
+	if defined("idle_compaction_min_tokens") {
+		out.IdleCompactionMinTokens = over.IdleCompactionMinTokens
+	}
+	if defined("cache_ttl") {
+		out.CacheTTL = over.CacheTTL
+	}
+	if defined("prompt_cache_key") {
+		out.PromptCacheKey = over.PromptCacheKey
+	}
 	if defined("tool_format") {
 		out.ToolFormat = over.ToolFormat
 	}
@@ -607,6 +660,15 @@ func (c Config) Validate() error {
 		}
 		if p.RequestsPerMinute < 0 || p.TokensPerMinute < 0 {
 			errs = append(errs, fmt.Errorf("provider %q: rate limits must not be negative", name))
+		}
+		if p.IdleCompactionMinTokens < 0 || p.CacheTTL < 0 {
+			errs = append(errs, fmt.Errorf("provider %q: idle_compaction_min_tokens and cache_ttl must not be negative", name))
+		}
+		if p.IdleCompaction && p.CacheLifetime() <= IdleCompactionLead {
+			errs = append(errs, fmt.Errorf("provider %q: idle_compaction needs a cache_ttl above %d seconds", name, int(IdleCompactionLead.Seconds())))
+		}
+		if p.PromptCacheKey && p.Type == ProviderAnthropic {
+			errs = append(errs, fmt.Errorf("provider %q: prompt_cache_key is only sent to openai-compat and openai-responses providers", name))
 		}
 		errs = append(errs, checkToolOptions("provider "+strconv.Quote(name), p.ToolFormat, p.SystemPromptIn, p.DecodeEntities)...)
 	}

@@ -481,6 +481,8 @@ func (ci *compactionItem) render(rc *renderCtx) []string {
 		switch {
 		case ci.running:
 			return []string{rc.st.accent.Render(fmt.Sprintf("%s compacting context (%s tokens, %s)…", rc.spinner, humanTokens(ci.before), ci.reason))}
+		case ci.err == "cancelled":
+			return []string{rc.st.muted.Render("· compaction cancelled")}
 		case ci.err != "":
 			return []string{rc.st.warning.Render("! compaction failed: " + ci.err)}
 		}

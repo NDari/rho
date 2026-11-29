@@ -116,7 +116,9 @@ type Error struct {
 
 // CompactionStart is emitted when compaction begins.
 type CompactionStart struct {
-	Reason string `json:"reason"` // "auto", "manual" or "overflow"
+	// Reason is "auto", "manual", "overflow" or "idle" (before the
+	// provider's prompt cache expires; see config.Provider.IdleCompaction).
+	Reason string `json:"reason"`
 	Tokens int    `json:"tokens"`
 }
 
@@ -125,7 +127,8 @@ type CompactionEnd struct {
 	EntryID      string `json:"entry_id,omitempty"`
 	TokensBefore int    `json:"tokens_before"`
 	TokensAfter  int    `json:"tokens_after"`
-	Error        string `json:"error,omitempty"`
+	// Error is why compaction failed, or "cancelled".
+	Error string `json:"error,omitempty"`
 }
 
 // Notice is an informational or warning message for the user.

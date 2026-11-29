@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, content string) {
@@ -334,5 +335,48 @@ func TestLoadWarnsAboutUnknownKeys(t *testing.T) {
 	}
 	if len(warnings) != 3 || !containsWarning(warnings, `"them"`) || !containsWarning(warnings, `"tui.Show_Thinking"`) || !containsWarning(warnings, "providers.NAME.models") {
 		t.Errorf("warnings = %q", warnings)
+	}
+}
+
+func TestProviderCacheSettings(t *testing.T) {
+	tests := []struct {
+		name    string
+		file    string
+		wantErr string
+		check   func(t *testing.T, p Provider)
+	}{
+		{name: "defaults", file: `{"providers": {"anthropic": {"idle_compaction": true}}}`, check: func(t *testing.T, p Provider) {
+			if !p.IdleCompaction || p.IdleCompactionMin() != DefaultIdleCompactionMinTokens || p.CacheLifetime() != DefaultCacheTTL*time.Second {
+				t.Errorf("provider = %+v", p)
+			}
+		}},
+		{name: "set", file: `{"providers": {"anthropic": {"idle_compaction": true, "idle_compaction_min_tokens": 80000, "cache_ttl": 3600}}}`, check: func(t *testing.T, p Provider) {
+			if p.IdleCompactionMin() != 80000 || p.CacheLifetime() != time.Hour {
+				t.Errorf("provider = %+v", p)
+			}
+		}},
+		{name: "cache key", file: `{"providers": {"openai": {"prompt_cache_key": true}}}`},
+		{name: "cache key on anthropic", file: `{"providers": {"anthropic": {"prompt_cache_key": true}}}`, wantErr: "prompt_cache_key"},
+		{name: "short cache", file: `{"providers": {"anthropic": {"idle_compaction": true, "cache_ttl": 30}}}`, wantErr: "cache_ttl above 30"},
+		{name: "negative", file: `{"providers": {"anthropic": {"idle_compaction_min_tokens": -1}}}`, wantErr: "must not be negative"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			write(t, filepath.Join(home, FileName), tt.file)
+			cfg, _, err := Load(Paths{Home: home})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.check != nil {
+				tt.check(t, cfg.Providers["anthropic"])
+			}
+		})
 	}
 }

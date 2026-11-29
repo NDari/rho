@@ -75,7 +75,9 @@
   <details class="compaction">
     <summary>
       {#if item.running}
-        Compacting the conversation ({humanTokens(item.before)} tokens)…
+        Compacting the conversation ({humanTokens(item.before)} tokens{item.reason === "idle" ? ", while idle" : ""})…
+      {:else if item.error === "cancelled"}
+        Compaction cancelled
       {:else if item.error}
         Compaction failed: {item.error}
       {:else}

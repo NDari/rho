@@ -66,6 +66,9 @@ func (p *ResponsesProvider) streamOnce(ctx context.Context, req provider.Request
 	if req.MaxTokens > 0 {
 		params.MaxOutputTokens = openai.Int(int64(req.MaxTokens))
 	}
+	if req.CacheKey != "" {
+		params.PromptCacheKey = openai.String(req.CacheKey)
+	}
 	opts := []option.RequestOption{
 		option.WithJSONSet("input", p.inputItems(req)),
 		option.WithJSONSet("include", []string{"reasoning.encrypted_content"}),

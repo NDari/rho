@@ -119,6 +119,10 @@ For example, to also offer the search tools in normal sessions:
 | `requests_per_minute`, `tokens_per_minute` | wait before sending a request that would exceed these limits (0, the default, means no limit) |
 | `debug_log` | a file that receives one JSON line per request with the exact payload and the response; it holds whole conversations, so leave it off normally |
 | `stream_idle_timeout` | seconds a response may go without data (including the wait for the first data, while the server reads the prompt) before the request counts as stalled and is retried; 0, the default, means 300, and a negative value turns the check off. Raise it for slow local servers that take minutes to read long prompts |
+| `idle_compaction` | compact the conversation while the prompt cache is still warm, 30 seconds before it expires, so the next turn does not write the whole context to the cache again (default false); see Idle compaction |
+| `idle_compaction_min_tokens` | the smallest context idle compaction compacts (0, the default, means 50000) |
+| `cache_ttl` | seconds the provider keeps a prompt cached after the last request that used it (0, the default, means 300, the default of Anthropic's cache) |
+| `prompt_cache_key` | send a key derived from the session as `prompt_cache_key`, so the server can route the session's requests to the same cache (default false; `openai-compat` and `openai-responses` only) |
 | `tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences` | defaults for this provider's models, see below |
 | `models` | the models used through this provider, see Models |
 
@@ -132,6 +136,24 @@ Built-in providers you can use without configuring them (set the API key variabl
 | `anthropic` | `https://api.anthropic.com` (Messages API) | `ANTHROPIC_API_KEY` |
 
 Without an entry in `models` you can still use any model as `provider/name`, e.g. `rho --model openrouter/qwen/qwen3-coder`. Ad-hoc models assume a 128k context window.
+
+## Idle compaction
+
+Providers such as Anthropic keep a prompt cached for a few minutes after the last request that used it. When you step away for longer, the next turn writes the whole conversation to the cache again, which for a long conversation costs more than the turn itself. With `idle_compaction` on, Rho compacts the conversation 30 seconds before the cache expires, while the summary request can still read it from the cache, so the next turn writes only the summary and the recent turns:
+
+```jsonc
+{
+	"providers": {
+		"anthropic": {
+			"idle_compaction": true,
+			"idle_compaction_min_tokens": 50000, // the default; smaller contexts are left alone
+			"cache_ttl": 300,                    // the default: Anthropic's 5-minute cache
+		},
+	},
+}
+```
+
+It runs once per idle period, only on the main conversation, and only in a running TUI, GUI or RPC session. A message you send while it runs cancels it and goes out at once. Compaction keeps `compaction.keep_recent` tokens verbatim; the rest becomes a summary, so some detail of older turns is lost, as with any compaction. Leave it off for local servers such as llama-server, which keep the last prompt until another request replaces it.
 
 ## API keys in the keychain
 

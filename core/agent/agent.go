@@ -147,6 +147,18 @@ type Agent struct {
 	cost      float64
 	cache     provider.CacheStats
 	lastErr   error
+
+	// Idle compaction (idle.go). lastSent is when the last request of a
+	// turn went out; idleTimer fires shortly before the prompt cache it
+	// warmed expires. idleGen invalidates timers that fired late, and
+	// idleRun marks the run in progress (busy is set too) as an idle
+	// compaction, which a new turn cancels. closed stops scheduling once
+	// the frontend shuts down.
+	lastSent  time.Time
+	idleTimer *time.Timer
+	idleGen   uint64
+	idleRun   bool
+	closed    bool
 }
 
 // New creates an agent.
@@ -270,11 +282,12 @@ func (a *Agent) SetConfig(c config.Config) {
 // Paths returns the resolved paths.
 func (a *Agent) Paths() config.Paths { return a.paths }
 
-// Busy reports whether a turn is running.
+// Busy reports whether a turn is running. An idle compaction does not
+// count: starting a turn cancels it.
 func (a *Agent) Busy() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.busy
+	return a.busy && !a.idleRun
 }
 
 // Cost returns the accumulated session cost in US dollars.
@@ -286,6 +299,7 @@ func (a *Agent) Cost() float64 {
 
 // SetSession switches to another session (for /new, /resume, /fork).
 func (a *Agent) SetSession(s *session.Session) error {
+	a.stopIdle()
 	a.mu.Lock()
 	if a.busy {
 		a.mu.Unlock()
@@ -347,6 +361,7 @@ func (a *Agent) adoptSessionModel() {
 
 // SetModel switches the model for subsequent requests and records it.
 func (a *Agent) SetModel(id string) error {
+	a.stopIdle()
 	if a.Busy() {
 		return ErrBusy
 	}
@@ -395,6 +410,7 @@ func (a *Agent) Run(ctx context.Context, msg provider.Message) error {
 }
 
 func (a *Agent) start() (context.Context, error) {
+	a.stopIdle()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.busy {
@@ -428,6 +444,13 @@ func (a *Agent) Cancel() { a.CancelBy(events.ByUser) }
 func (a *Agent) CancelBy(by string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if by == events.ByShutdown {
+		a.closed = true
+		a.idleGen++
+		if a.idleTimer != nil {
+			a.idleTimer.Stop()
+		}
+	}
 	if a.cancel != nil {
 		a.cancel(&events.Cancelled{By: by})
 	}
@@ -436,7 +459,7 @@ func (a *Agent) CancelBy(by string) {
 // Steer queues a message that interrupts the agent after the current tool.
 func (a *Agent) Steer(text string) error {
 	a.mu.Lock()
-	if !a.busy {
+	if !a.busy || a.idleRun {
 		a.mu.Unlock()
 		return errors.New("the agent is idle")
 	}
@@ -449,7 +472,7 @@ func (a *Agent) Steer(text string) error {
 // FollowUp queues a message delivered when the agent finishes.
 func (a *Agent) FollowUp(text string) error {
 	a.mu.Lock()
-	if !a.busy {
+	if !a.busy || a.idleRun {
 		a.mu.Unlock()
 		return errors.New("the agent is idle")
 	}
@@ -544,6 +567,7 @@ func (a *Agent) runTurn(ctx context.Context, first provider.Message) {
 		a.mu.Unlock()
 		a.emit(events.TurnEnd{Reason: reason, Unanswered: unanswered, CancelledBy: cancelledBy, Duration: took})
 		close(done)
+		a.scheduleIdle()
 	}()
 	a.emit(events.TurnStart{})
 	first, ok := a.filterUser(ctx, first)
@@ -908,6 +932,7 @@ func (a *Agent) requestWith(msgs []provider.Message, aside bool, ts []tools.Tool
 		ReasoningEffort: model.ReasoningEffort,
 		SupportsImages:  model.SupportsImages,
 		Thinking:        model.SupportsThinking,
+		CacheKey:        a.cacheKey(model),
 	}, nil
 }
 
@@ -999,6 +1024,9 @@ func (a *Agent) streamWithRetry(ctx context.Context, prov provider.Provider, req
 	maxRetries := a.Config().MaxRetries
 	for attempt := 0; ; attempt++ {
 		a.emit(events.MessageStart{Model: a.Model().ID})
+		a.mu.Lock()
+		a.lastSent = time.Now()
+		a.mu.Unlock()
 		resp, err := prov.Stream(ctx, req, func(e provider.StreamEvent) {
 			switch e.Kind {
 			case provider.EventTextDelta:
@@ -1332,7 +1360,7 @@ func (a *Agent) compact(ctx context.Context, reason string) error {
 	if h := a.getHooks(); h != nil {
 		s, err := h.BeforeCompaction(ctx, toSummarize)
 		if err != nil {
-			a.emit(events.CompactionEnd{TokensBefore: before, TokensAfter: before, Error: err.Error()})
+			a.emit(events.CompactionEnd{TokensBefore: before, TokensAfter: before, Error: compactionError(ctx, err)})
 			return err
 		}
 		summary = s
@@ -1340,12 +1368,12 @@ func (a *Agent) compact(ctx context.Context, reason string) error {
 	if summary == "" {
 		prov, err := a.providerFor(model)
 		if err != nil {
-			a.emit(events.CompactionEnd{TokensBefore: before, Error: err.Error()})
+			a.emit(events.CompactionEnd{TokensBefore: before, Error: compactionError(ctx, err)})
 			return err
 		}
 		s, err := a.summarize(ctx, prov, model, toSummarize, cv.Aside)
 		if err != nil {
-			a.emit(events.CompactionEnd{TokensBefore: before, TokensAfter: before, Error: err.Error()})
+			a.emit(events.CompactionEnd{TokensBefore: before, TokensAfter: before, Error: compactionError(ctx, err)})
 			return err
 		}
 		summary = s
@@ -1369,6 +1397,15 @@ func (a *Agent) compact(ctx context.Context, reason string) error {
 	a.emit(events.CompactionEnd{EntryID: e.ID, TokensBefore: before, TokensAfter: after})
 	a.emitUsage(ncv, provider.Usage{})
 	return nil
+}
+
+// compactionError is the error text for events.CompactionEnd: "cancelled"
+// when ctx was cancelled.
+func compactionError(ctx context.Context, err error) string {
+	if ctx.Err() != nil {
+		return "cancelled"
+	}
+	return err.Error()
 }
 
 // summarize asks for the summary at the end of the conversation (so the
