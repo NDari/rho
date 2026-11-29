@@ -61,7 +61,7 @@ The repository has a Taskfile for [Task](https://taskfile.dev):
 | `task tui` | builds `bin/rho` and starts the TUI in the folder you ran `task` from |
 | `task gui` | builds `bin/rho` and `bin/rho-gui` and opens that folder in the GUI |
 | `task build` | builds both into `bin/` |
-| `task install` | installs both into Go's `bin` folder |
+| `task install` | installs both over the `rho` on your `PATH` (as `rho update` does), or else into `~/.local/bin`; `task install BIN=folder` picks the folder. `rho update` replaces this build with a newer release |
 | `task test` | runs the tests of both Go modules |
 
 The GUI also needs Node.js 22.12 or newer, since its web frontend is built with npm. Arguments after `--` go to the program, for example `task tui -- -c` or `task gui -- path/to/project`. To try your build on another project, run `task -d path/to/rho tui` from that project. The frontend is built again only when its files change.

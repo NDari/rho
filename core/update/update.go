@@ -48,6 +48,11 @@ func (p Product) AppName(version string) string {
 // GoInstallCmd updates a copy installed with go install.
 const GoInstallCmd = "go install github.com/NDari/rho/cmd/rho@latest"
 
+// Source is the version `task install` sets. The copy is built from a
+// checkout, so its real version comes from the module version in its
+// build information, but it is updated like a release archive.
+const Source = "source"
+
 // DisableEnv turns update checks off when set to any value.
 const DisableEnv = "RHO_NO_UPDATE_CHECK"
 
@@ -72,17 +77,32 @@ type Current struct {
 // Detect works out the running program's version and how it was
 // installed. version is the value set at build time, "dev" when unset.
 func Detect(version string) Current {
+	if version == Source {
+		// A modified checkout (+dirty) counts too: it was installed on
+		// purpose, and a release newer than its commit should replace it.
+		if v := buildVersion(); v != "" {
+			return Current{Version: v, Method: Archive}
+		}
+		return Current{Version: "dev", Method: Dev}
+	}
 	if version != "" && version != "dev" {
 		return Current{Version: version, Method: Archive}
 	}
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		v := bi.Main.Version
-		// Local builds of a modified checkout are marked +dirty.
-		if v != "" && v != "(devel)" && !strings.Contains(v, "+dirty") {
-			return Current{Version: strings.TrimPrefix(v, "v"), Method: GoInstall}
-		}
+	// Local builds of a modified checkout are marked +dirty.
+	if v := buildVersion(); v != "" && !strings.Contains(v, "+dirty") {
+		return Current{Version: v, Method: GoInstall}
 	}
 	return Current{Version: "dev", Method: Dev}
+}
+
+// buildVersion is the main module's version from the build information,
+// without the "v", or "" when it has none.
+func buildVersion() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok || bi.Main.Version == "" || bi.Main.Version == "(devel)" {
+		return ""
+	}
+	return strings.TrimPrefix(bi.Main.Version, "v")
 }
 
 // Enabled reports whether to look for updates.

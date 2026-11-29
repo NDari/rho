@@ -60,6 +60,9 @@ func TestDetectAndNotice(t *testing.T) {
 	if cur := Detect("dev"); cur.Method != Dev {
 		t.Errorf("Detect(dev) = %+v", cur)
 	}
+	if cur := Detect(Source); cur != (Current{Version: "dev", Method: Dev}) {
+		t.Errorf("Detect(source) without a module version = %+v", cur)
+	}
 }
 
 // gui is a product with two programs and a macOS app, like rho-gui.

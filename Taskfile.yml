@@ -45,18 +45,23 @@ tasks:
       - go build -tags purego,production -ldflags "{{.GUI_LDFLAGS}}" -o ../{{.RHO_GUI}} .
 
   install:
-    desc: Install rho and rho-gui into Go's bin folder
+    desc: Install rho and rho-gui over the rho on your PATH, or else into ~/.local/bin
+    # Like `rho update`: replace the rho you run (if its file is writable),
+    # so a release elsewhere on the PATH does not shadow the build. With no
+    # rho on the PATH, use the folder the updater falls back to. Pass
+    # BIN=folder to choose one. rho is built with version "source": it
+    # takes its version from the build information and `rho update` may
+    # replace it with a newer release. rho-gui gets the same version.
     deps: [frontend]
     vars:
-      GOBIN:
-        sh: go env GOBIN
-      GOPATH:
-        sh: go env GOPATH
-      BIN: '{{if .GOBIN}}{{.GOBIN}}{{else}}{{.GOPATH}}/bin{{end}}'
+      FOUND:
+        sh: p=$(command -v rho) && test -w "$p" && echo "$p" || true
+      FALLBACK: '{{if eq OS "windows"}}{{env "LOCALAPPDATA"}}\Programs\Rho{{else}}{{env "HOME"}}/.local/bin{{end}}'
+      DEST: '{{if .BIN}}{{.BIN}}{{else if .FOUND}}{{osDir .FOUND}}{{else}}{{.FALLBACK}}{{end}}'
     cmds:
-      - go install ./cmd/rho
-      - cd gui && go build -tags purego,production -ldflags "{{.GUI_LDFLAGS}}" -o "{{.BIN}}/rho-gui{{exeExt}}" .
-      - echo "Installed rho and rho-gui in {{.BIN}}"
+      - go build -ldflags "-X main.version=source" -o "{{.DEST}}/rho{{exeExt}}" ./cmd/rho
+      - v=$("{{.DEST}}/rho{{exeExt}}" --version) && v=${v#rho version } && cd gui && go build -tags purego,production -ldflags "{{.GUI_LDFLAGS}} -X main.version=$v" -o "{{.DEST}}/rho-gui{{exeExt}}" .
+      - echo "Installed rho and rho-gui in {{.DEST}}"
 
   test:
     desc: Run the tests of both Go modules
