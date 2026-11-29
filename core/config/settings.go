@@ -65,7 +65,7 @@ var Settings = []Setting{
 	{Key: "theme_light", Description: "theme for theme = system when the system is light",
 		get: func(c Config, _ string) string { return c.ThemeLight },
 		set: func(c *Config, _, v string) { c.ThemeLight = v }},
-	{Key: "approval.mode", Description: "when to ask before a tool call runs (auto: bash, edit, write, extension tools; strict: also reads)",
+	{Key: "approval.mode", Description: "when to ask before a tool call runs (auto: bash, edits outside the project, extension tools)",
 		Choices: ApprovalModes, Only: true,
 		get: func(c Config, _ string) string { return c.Approval.Mode },
 		set: func(c *Config, _, v string) { c.Approval.Mode = v }},

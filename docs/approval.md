@@ -7,7 +7,7 @@
 | # | Question | Decision |
 |---|---|---|
 | 1 | Core or extension? | **Core** mechanism and policy; extensions can still block or rewrite calls in `before_tool_call`, which runs first. |
-| 2 | Default mode? | **`auto`** in the TUI and GUI: ask before every `bash` call, every `edit` and `write` (inside the project or not), and extension tools that are not read-only; no prompts for reads. `strict` also asks before reads; `off` gives today's behavior. (Edits inside the project ran without asking at first; they ask since, as every file change should be seen.) |
+| 2 | Default mode? | **`auto`** in the TUI and GUI: ask before every `bash` call, writes outside the project and extension tools that are not read-only; no prompts for reads or for edits inside the project. `off` gives today's behavior. |
 | 3 | Can `bash` calls be allowed by pattern? | **No.** Every `bash` call asks (see "What it is not"). The only grant is "allow all `bash` for this session", and the prompt says what that means. |
 | 4 | Headless (`rho -p`)? | **Unchanged by default** (no prompts, everything runs): it is for automation, which should run in a container. `--approval deny` turns every would-be prompt into a refusal, for runs on untrusted input. |
 | 5 | RPC mode? | Clients that say they can answer approvals get `ui/approve`; others behave like headless. |
@@ -46,7 +46,7 @@ Every call falls into one class:
 | Class | Which calls | `off` | `auto` | `strict` |
 |---|---|---|---|---|
 | read | `read`, `grep`, `find`, `ls`, and extension tools that declare `read_only` | run | run | ask |
-| edit inside | `edit`, `write` on a path inside the project root | run | ask | ask |
+| edit inside | `edit`, `write` on a path inside the project root | run | run | ask |
 | edit outside | `edit`, `write` on a path outside the project root (after resolving `..` and symbolic links) | run | ask | ask |
 | bash | every `bash` call | run | ask | ask |
 | other | extension tools that do not declare `read_only`, unless in `approval.allow_tools` | run | ask | ask |
@@ -88,7 +88,7 @@ Answers:
 | Answer | Effect |
 |---|---|
 | Yes | Run this call. |
-| Yes for the session | Run it and do not ask again until the session changes, for this class: all `bash` (the prompt says this allows any command), edits inside the project, edits outside it (each its own grant), or this one extension tool. |
+| Yes for the session | Run it and do not ask again until the session changes, for this class: all `bash` (the prompt says this allows any command), edits outside the project, or this one extension tool. |
 | No | Do not run it and end the turn; the model gets "The user declined this call." |
 | No, and say why | Do not run it; the model gets the reason as the tool result, and the turn goes on. |
 
