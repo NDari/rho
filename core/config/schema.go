@@ -15,14 +15,31 @@ type Field struct {
 	Choices []string `json:"choices,omitempty"`
 	// Section groups top-level fields.
 	Section string `json:"section,omitempty"`
-	// Advanced fields are shown on request.
-	Advanced bool `json:"advanced,omitempty"`
 	// GlobalOnly fields are ignored in a project config.
 	GlobalOnly bool `json:"global_only,omitempty"`
 	// Default is the value that applies when the key is not set, when
 	// the merged config does not show it (a nil pointer).
 	Default any `json:"default,omitempty"`
+	// When, if set, is when the field applies. Forms disable it otherwise
+	// (unless the file sets it, so it can be removed) and show why.
+	When *Condition `json:"when,omitempty"`
 }
+
+// Condition says when a field applies: while the field Key of the same
+// form (the same file section, provider or model) has one of the values
+// Is. A model's field takes its provider's value when the model does not
+// set it. Why is the hover text of the field while it does not apply.
+type Condition struct {
+	Key string `json:"key"`
+	Is  []any  `json:"is"`
+	Why string `json:"why"`
+}
+
+var (
+	whenSystemTheme = &Condition{Key: "theme", Is: []any{"system"}, Why: "Used only when Theme is system."}
+	whenIdle        = &Condition{Key: "idle_compaction", Is: []any{true}, Why: "Turn on Idle compaction to use this."}
+	whenXML         = &Condition{Key: "tool_format", Is: []any{ToolFormatXML}, Why: "Used only with the xml tool format."}
+)
 
 // Sections of FileFields, in display order.
 var Sections = []string{"General", "Appearance", "Tools", "Compaction", "Extensions", "Terminal"}
@@ -40,14 +57,14 @@ var FileFields = []Field{
 
 	{Key: "theme", Label: "Theme", Kind: "choice", Section: "Appearance",
 		Description: "The color theme, or system to follow the system's light or dark mode."},
-	{Key: "theme_dark", Label: "Dark theme", Kind: "choice", Section: "Appearance",
+	{Key: "theme_dark", Label: "Dark theme", Kind: "choice", Section: "Appearance", When: whenSystemTheme,
 		Description: "The theme used with system when the system is dark."},
-	{Key: "theme_light", Label: "Light theme", Kind: "choice", Section: "Appearance",
+	{Key: "theme_light", Label: "Light theme", Kind: "choice", Section: "Appearance", When: whenSystemTheme,
 		Description: "The theme used with system when the system is light."},
 	{Key: "tui.show_thinking", Label: "Show thinking", Kind: "bool", Section: "Appearance",
 		Description: "Start with the model's thinking expanded."},
 
-	{Key: "tools.enabled", Label: "Built-in tools", Kind: "list", Section: "Tools", GlobalOnly: true,
+	{Key: "tools.enabled", Label: "Built-in tools", Kind: "list", Section: "Tools", GlobalOnly: true, Default: []string{"read", "write", "edit", "bash"},
 		Choices:     []string{"read", "write", "edit", "bash", "grep", "find", "ls"},
 		Description: "The built-in tools offered to the model. Unset means read, write, edit and bash; grep, find and ls are added whenever bash is not offered."},
 	{Key: "tools.disabled", Label: "Disabled tools", Kind: "list", Section: "Tools",
@@ -56,7 +73,7 @@ var FileFields = []Field{
 		Description: "The default timeout of a bash command, in seconds."},
 	{Key: "bash.max_timeout", Label: "Longest bash timeout", Kind: "int", Section: "Tools",
 		Description: "The longest timeout the model may ask for, in seconds."},
-	{Key: "bash.shell", Label: "Shell", Kind: "string", Section: "Tools", GlobalOnly: true, Advanced: true,
+	{Key: "bash.shell", Label: "Shell", Kind: "string", Section: "Tools", GlobalOnly: true,
 		Description: "The shell the bash tool runs, instead of the one found automatically (useful on Windows)."},
 
 	{Key: "compaction.auto", Label: "Compact automatically", Kind: "bool", Section: "Compaction", Default: true,
@@ -83,13 +100,13 @@ var ProviderTypes = []string{ProviderOpenAICompat, ProviderOpenAIResponses, Prov
 // toolOptionFields are the XML tool calling options, which a provider sets
 // for its models and a model can override.
 var toolOptionFields = []Field{
-	{Key: "tool_format", Label: "Tool format", Kind: "choice", Choices: []string{ToolFormatNative, ToolFormatXML}, Advanced: true,
+	{Key: "tool_format", Label: "Tool format", Kind: "choice", Choices: []string{ToolFormatNative, ToolFormatXML}, Default: ToolFormatNative,
 		Description: "native uses the API's tool calling. xml describes the tools in the prompt and reads XML calls from the reply, for models or gateways without tool calls."},
-	{Key: "system_prompt_in", Label: "System prompt in", Kind: "choice", Choices: []string{"system", "user"}, Advanced: true,
-		Description: "user puts the system prompt at the start of the first user message, for gateways that drop system messages. Only with the xml tool format."},
-	{Key: "decode_entities", Label: "Decode entities", Kind: "choice", Choices: []string{"off", "auto", "always"}, Advanced: true,
+	{Key: "system_prompt_in", Label: "System prompt in", Kind: "choice", Choices: []string{"system", "user"}, Default: "system", When: whenXML,
+		Description: "user puts the system prompt at the start of the first user message, for gateways that drop system messages."},
+	{Key: "decode_entities", Label: "Decode entities", Kind: "choice", Choices: []string{"off", "auto", "always"}, Default: "off", When: whenXML,
 		Description: "Decode &lt; &gt; &amp; &quot; &apos; in XML tool arguments, for models that escape them. auto decodes only values with no raw markup."},
-	{Key: "stop_sequences", Label: "Stop sequences", Kind: "bool", Advanced: true, Default: true,
+	{Key: "stop_sequences", Label: "Stop sequences", Kind: "bool", Default: true, When: whenXML,
 		Description: "Send a stop sequence so the server ends the reply before the model writes a tool result itself. Turn it off if a gateway rejects it."},
 }
 
@@ -103,27 +120,29 @@ var ProviderFields = append([]Field{
 		Description: "The environment variable that holds the API key. Local servers usually need none."},
 	{Key: "api_key_keyring", Label: "Keychain account", Kind: "string",
 		Description: "The account the key is stored under in the system keychain (rho key set ACCOUNT). Used when the key variable is not set."},
-	{Key: "api_key", Label: "API key", Kind: "string", Advanced: true,
+	{Key: "api_key", Label: "API key", Kind: "string",
 		Description: "The key itself, stored in the file in plain text. It works, but Rho warns: prefer the key variable or the keychain."},
-	{Key: "headers", Label: "Headers", Kind: "headers", Advanced: true,
+	{Key: "headers", Label: "Headers", Kind: "headers",
 		Description: "Extra HTTP headers sent with each request."},
-	{Key: "requests_per_minute", Label: "Requests per minute", Kind: "int", Advanced: true,
+	{Key: "requests_per_minute", Label: "Requests per minute", Kind: "int",
 		Description: "Wait before sending a request that would exceed this (0: no limit)."},
-	{Key: "tokens_per_minute", Label: "Tokens per minute", Kind: "int", Advanced: true,
+	{Key: "tokens_per_minute", Label: "Tokens per minute", Kind: "int",
 		Description: "Wait before sending a request that would exceed this (0: no limit)."},
-	{Key: "stream_idle_timeout", Label: "Idle timeout", Kind: "int", Advanced: true,
+	{Key: "stream_idle_timeout", Label: "Idle timeout", Kind: "int", Default: 300,
 		Description: "Seconds a reply may go without data before it counts as stalled and is retried. 0 means 300, negative turns the check off. Raise it for slow local servers."},
 	{Key: "idle_compaction", Label: "Idle compaction", Kind: "bool",
 		Description: "While you are away, compact the conversation shortly before the provider's prompt cache expires, so the next turn does not write the whole context to the cache again."},
-	{Key: "idle_compaction_min_tokens", Label: "Idle compaction minimum", Kind: "int", Default: DefaultIdleCompactionMinTokens, Advanced: true,
+	{Key: "idle_compaction_min_tokens", Label: "Idle compaction minimum", Kind: "int", Default: DefaultIdleCompactionMinTokens, When: whenIdle,
 		Description: "The smallest context, in tokens, that idle compaction compacts. Below it, writing the context to the cache again costs less than compacting."},
-	{Key: "cache_ttl", Label: "Cache lifetime", Kind: "int", Default: DefaultCacheTTL, Advanced: true,
+	{Key: "cache_ttl", Label: "Cache lifetime", Kind: "int", Default: DefaultCacheTTL, When: whenIdle,
 		Description: "Seconds the provider keeps a prompt cached after the last request that used it. Idle compaction starts 30 seconds before it ends."},
-	{Key: "prompt_cache_key", Label: "Prompt cache key", Kind: "bool", Advanced: true,
-		Description: "Send a key derived from the session as prompt_cache_key, so the server can send a session's requests to the same cache. OpenAI-compatible APIs only."},
-	{Key: "flavor", Label: "Flavor", Kind: "string", Advanced: true,
+	{Key: "prompt_cache_key", Label: "Prompt cache key", Kind: "bool",
+		When:        &Condition{Key: "type", Is: []any{ProviderOpenAICompat, ProviderOpenAIResponses}, Why: "Only openai-compat and openai-responses providers send a prompt cache key."},
+		Description: "Send a key derived from the session as prompt_cache_key, so the server can send a session's requests to the same cache."},
+	{Key: "flavor", Label: "Flavor", Kind: "string",
+		When:        &Condition{Key: "type", Is: []any{ProviderOpenAICompat}, Why: "Only openai-compat providers use a flavor."},
 		Description: "Endpoint-specific handling. gemini is detected from the base URL."},
-	{Key: "debug_log", Label: "Debug log", Kind: "string", Advanced: true,
+	{Key: "debug_log", Label: "Debug log", Kind: "string",
 		Description: "A file that gets one JSON line per request with the exact payload and response. It holds whole conversations, so leave it off normally."},
 }, toolOptionFields...)
 

@@ -6,7 +6,7 @@
   import FieldInput from "./FieldInput.svelte";
   import ProviderEditor from "./ProviderEditor.svelte";
   import { shortenHome } from "../lib/format";
-  import { get, modelsIn, providerIn, providerNames, shown, type Tree } from "../lib/config";
+  import { fallback, get, modelsIn, providerIn, providerNames, shown, whyOff, type Tree } from "../lib/config";
 
   // The settings window: forms over the global and project config files.
   // onsaved runs after each saved change, so the app can pick it up.
@@ -84,8 +84,23 @@
   function holder(f: Field): unknown {
     const g = project ? get(form?.global.values, f.key) : undefined;
     if (g !== undefined && g !== null) return g;
-    const d = get(form?.defaults, f.key);
-    return d ?? f.default;
+    return fallback(f, get(form?.defaults, f.key));
+  }
+
+  // value is what the top-level field key is now: as the file being edited
+  // sets it or, when it does not, what applies without it.
+  function value(key: string): unknown {
+    const v = get(values, key);
+    if (v !== undefined && v !== null) return v;
+    const f = form?.fields?.find((x) => x.key === key);
+    return f ? holder(f) : undefined;
+  }
+
+  // whyFieldOff is why f does not apply, or "". Its condition names a
+  // field in the same section of the file (theme_dark: theme).
+  function whyFieldOff(f: Field): string {
+    const dot = f.key.lastIndexOf(".");
+    return whyOff(f, (k) => value(f.key.slice(0, dot + 1) + k));
   }
 
   function keyText(name: string): string {
@@ -202,7 +217,8 @@
               {@const v = get(values, f.key)}
               {@const locked = project && f.global_only}
               {@const over = !project ? get(other, f.key) : undefined}
-              <div class="field">
+              {@const off = whyFieldOff(f)}
+              <div class="field" class:off title={off || undefined}>
                 <label for={"f-" + f.key}>{f.label}</label>
                 <div class="control">
                   <FieldInput
@@ -211,7 +227,7 @@
                     value={locked ? undefined : v}
                     placeholder={holder(f)}
                     choices={choicesFor(f)}
-                    disabled={locked || busyKey === f.key}
+                    disabled={locked || busyKey === f.key || (!!off && (v === undefined || v === null))}
                     onchange={(nv) => void setField(f, nv)}
                   />
                   {#if v !== undefined && v !== null && !locked}
@@ -344,6 +360,9 @@
   .field label {
     font-weight: 500;
     padding-top: 5px;
+  }
+  .field.off label {
+    color: var(--fg-muted);
   }
   .control {
     display: flex;

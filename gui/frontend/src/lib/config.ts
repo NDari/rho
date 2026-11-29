@@ -1,6 +1,29 @@
 // Helpers for the settings view, which edits Rho's config files.
 
+import type { Field } from "../../bindings/github.com/NDari/rho/core/config";
+
 export type Tree = Record<string, unknown>;
+
+/**
+ * What applies to f when the file does not set it, given v, the built-in
+ * or inherited value: v, unless it is empty or zero and f has a default
+ * of its own (Go's zero values often stand for one, such as cache_ttl 0
+ * for 300).
+ */
+export function fallback(f: Field, v: unknown): unknown {
+  if ((v === undefined || v === null || v === "" || v === 0) && f.default !== undefined) return f.default;
+  return v;
+}
+
+/**
+ * Why f does not apply (its condition's hover text), or "" when it does.
+ * value returns the current value of another field of the same form.
+ */
+export function whyOff(f: Field, value: (key: string) => unknown): string {
+  const w = f.when;
+  if (!w) return "";
+  return (w.is ?? []).includes(value(w.key)) ? "" : w.why;
+}
 
 /** Returns the value at a dotted key ("bash.timeout"), or undefined. */
 export function get(tree: unknown, key: string): unknown {

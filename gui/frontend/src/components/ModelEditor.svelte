@@ -3,7 +3,7 @@
   import type { ServerModel } from "../../bindings/github.com/NDari/rho/core/provider";
   import FieldInput from "./FieldInput.svelte";
   import { humanTokens } from "../lib/format";
-  import { pick, type Tree } from "../lib/config";
+  import { fallback, pick, whyOff, type Tree } from "../lib/config";
 
   // The form for one model of a provider. Changes are kept here until
   // Save; onsave returns an error message, or "" when it was saved.
@@ -35,15 +35,19 @@
   let vals = $state<Tree>(pick(initial, fields.map((f) => f.key)));
   // svelte-ignore state_referenced_locally
   let target = $state(provider);
-  // svelte-ignore state_referenced_locally
-  let advanced = $state(fields.some((f) => f.advanced && initial[f.key] !== undefined));
   let error = $state("");
   let saving = $state(false);
   let server = $state<ServerModel[] | null>(null);
   let listing = $state(false);
   let listError = $state("");
 
-  const shownFields = $derived(fields.filter((f) => !f.advanced || advanced));
+  // value is what a field of this model is now: as set in the form or,
+  // when it is not, what applies without it (often its provider's value).
+  function value(k: string): unknown {
+    const f = fields.find((x) => x.key === k);
+    if (vals[k] !== undefined) return vals[k];
+    return f ? holder(f) : undefined;
+  }
 
   function set(key: string, v: unknown) {
     if (v === null || v === undefined) delete vals[key];
@@ -52,7 +56,7 @@
 
   function holder(f: Field): unknown {
     if (f.key === "name") return vals.id ?? placeholders.id;
-    return placeholders[f.key] ?? f.default;
+    return fallback(f, placeholders[f.key]);
   }
 
   async function list() {
@@ -113,10 +117,18 @@
   </div>
   {#if listError}<div class="err">{listError}</div>{/if}
   <div class="grid">
-    {#each shownFields as f (f.key)}
-      <label for={"m-" + f.key}>{f.label}</label>
-      <div>
-        <FieldInput field={f} id={"m-" + f.key} value={vals[f.key]} placeholder={holder(f)} onchange={(v) => set(f.key, v)} />
+    {#each fields as f (f.key)}
+      {@const off = whyOff(f, value)}
+      <label for={"m-" + f.key} class:off title={off || undefined}>{f.label}</label>
+      <div title={off || undefined}>
+        <FieldInput
+          field={f}
+          id={"m-" + f.key}
+          value={vals[f.key]}
+          placeholder={holder(f)}
+          disabled={!!off && vals[f.key] === undefined}
+          onchange={(v) => set(f.key, v)}
+        />
         {#if f.description}<div class="desc">{f.description}</div>{/if}
       </div>
     {/each}
@@ -130,7 +142,6 @@
       </div>
     {/if}
   </div>
-  <button class="link" onclick={() => (advanced = !advanced)}>{advanced ? "Hide" : "Show"} advanced settings</button>
   {#if error}<pre class="err">{error}</pre>{/if}
   <div class="actions">
     <button class="primary" onclick={() => void save()} disabled={saving}>Save model</button>
@@ -182,18 +193,14 @@
     padding-top: 5px;
     font-weight: 500;
   }
+  .grid > label.off {
+    color: var(--fg-muted);
+  }
   .desc {
     color: var(--fg-muted);
     font-size: 12.5px;
     margin-top: 3px;
     max-width: 560px;
-  }
-  .link {
-    align-self: flex-start;
-    border: none;
-    background: none;
-    color: var(--link);
-    padding: 0;
   }
   .err {
     color: var(--err);

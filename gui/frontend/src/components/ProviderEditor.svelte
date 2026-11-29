@@ -6,7 +6,7 @@
   import FieldInput from "./FieldInput.svelte";
   import ModelEditor from "./ModelEditor.svelte";
   import { humanTokens } from "../lib/format";
-  import { modelsIn, pick, providerIn, providerNames, type Tree } from "../lib/config";
+  import { fallback, modelsIn, pick, providerIn, providerNames, whyOff, type Tree } from "../lib/config";
 
   // One provider: its settings (global config only) and its models. save
   // writes edits to the file being edited and returns an error message,
@@ -40,7 +40,6 @@
   let newName = $state(name ?? "");
   // svelte-ignore state_referenced_locally
   let vals = $state<Tree>(pick(name ? providerIn(project ? form.project?.values : form.global.values, name) : undefined, (form.provider_fields ?? []).map((f) => f.key)));
-  let advanced = $state(false);
   let error = $state("");
   let saving = $state(false);
   let confirmDelete = $state(false);
@@ -62,7 +61,13 @@
   let newKey = $state("");
   let keyMsg: { ok: boolean; text: string } | null = $state(null);
   let keyBusy = $state(false);
-  const shownFields = $derived(fields.filter((f) => !f.advanced || advanced || (!project && vals[f.key] !== undefined)));
+  // value is what a field of this provider is now: as set in the form or,
+  // when it is not, what applies without it.
+  function value(k: string): unknown {
+    const f = fields.find((x) => x.key === k);
+    if (!project && vals[k] !== undefined) return vals[k];
+    return f ? holder(f) : undefined;
+  }
 
   function set(k: string, v: unknown) {
     if (v === null || v === undefined) delete vals[k];
@@ -103,8 +108,7 @@
   }
 
   function holder(f: Field): unknown {
-    if (project) return effective?.[f.key];
-    return defaults?.[f.key] ?? f.default;
+    return fallback(f, project ? effective?.[f.key] : defaults?.[f.key]);
   }
 
   // The provider's settings as a test should use them: unsaved changes
@@ -204,15 +208,16 @@
         <div class="desc">How the config refers to the provider. Its models keep working when you rename it.</div>
       </div>
     {/if}
-    {#each shownFields as f (f.key)}
-      <label for={"p-" + f.key}>{f.label}</label>
-      <div>
+    {#each fields as f (f.key)}
+      {@const off = whyOff(f, value)}
+      <label for={"p-" + f.key} class:off title={off || undefined}>{f.label}</label>
+      <div title={off || undefined}>
         <FieldInput
           field={f}
           id={"p-" + f.key}
           value={project ? undefined : vals[f.key]}
           placeholder={holder(f)}
-          disabled={project}
+          disabled={project || (!!off && vals[f.key] === undefined)}
           onchange={(v) => set(f.key, v)}
         />
         {#if f.key === "api_key_env" && keyEnv}
@@ -250,9 +255,6 @@
       </div>
     {/each}
   </div>
-  {#if !project}
-    <button class="link" onclick={() => (advanced = !advanced)}>{advanced ? "Hide" : "Show"} advanced settings</button>
-  {/if}
 
   <div class="actions">
     {#if !project}
@@ -371,6 +373,9 @@
   .grid > label {
     padding-top: 5px;
     font-weight: 500;
+  }
+  .grid > label.off {
+    color: var(--fg-muted);
   }
   .grid input[type="text"] {
     width: 100%;

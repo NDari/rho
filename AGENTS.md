@@ -13,6 +13,7 @@ Rho is a minimal-core coding agent harness written in Go. The design spec in [do
 - `gui/` is a separate Go module that builds the `rho-gui` binary (spec section 18). Never import Wails or `gui/` from the root module.
 - JSON-RPC is only for extensions and RPC mode (`rpcmode/`, for other programs), never between core and built-in frontends.
 - Session files are append-only JSONL. Never rewrite existing entries.
+- Every config key has a field in the GUI settings (`core/config/schema.go`), with a `Default` when its Go zero value stands for another value, and a `When` condition (disabled with a hover reason) when it applies only to some providers or settings. `TestEveryKeyHasAField` checks the coverage.
 
 ## Code conventions
 
