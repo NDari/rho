@@ -57,7 +57,7 @@ Status: draft v0.1 · License: MIT
 
 - The **core is a Go library** with no UI code. Frontends consume a typed **event stream** and call a small **command API** (send message, steer, follow-up, cancel, switch model, checkout entry, etc.).
 - The TUI and the GUI both use this Go interface directly (Wails is Go, so no RPC needed).
-- **JSON-RPC is used only** for extensions and, later, an optional external RPC mode.
+- **JSON-RPC is used only** for extensions and the optional RPC mode (§11).
 - Transport inside the extension manager is an interface, so an in-memory transport could be added later without protocol changes.
 
 ### Package layout (proposal)
@@ -258,7 +258,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
   - Messages in the side thread never join the main branch.
   - `/back` appends a `checkout` to the main leaf. Optionally the user can carry back a short note (`aside_summary`), written by the user or generated on request.
   - Shares the main conversation's prefix, so it should benefit from prompt caching.
-- **Export** (later): HTML export of a branch.
+- **Export** (`/export`, `rho export`): the conversation on the current branch as one self-contained HTML page, with thinking, tool calls and their results, diffs and compaction summaries, in the configured theme (with `system`, its light and dark themes, picked by the reader's system).
 
 ## 8. Compaction
 
@@ -421,10 +421,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
     - Speed up the `gui` CI job (about 7 minutes): cache the `wails3` tool build used for bindings, and check what else the job rebuilds each run.
     - Test `rho-gui` on Windows (only cross-compiled so far), including the update and the absence of console windows.
     - Releases stay unsigned for now. macOS signing and notarization start working once the secrets in `docs/releasing.md` are added; Windows signing is not set up.
-12. **Later:** external RPC mode, HTML export, images in TUI, Anthropic, native Gemini API, extension SDK, in-memory extension transport, optional compaction settings, custom key bindings (`tui.keybindings` is parsed but not applied yet; `/keybindings` lists the fixed bindings).
-    - Idle compaction (to explore): compact while the provider's prompt cache is still warm, just before it expires (Anthropic's default cache lasts 5 minutes from the last request sent, so time it from when the request goes out, not from when the reply ends), so the next turn does not rewrite the whole context. Needs a setting to turn it on, a minimum context size (global or per model) and a cache lifetime per provider (none for llama-server, which keeps the last prompt until another request replaces it). Replaying a long Sonnet session put the saving at about 60% (55-66% depending on summary size), before counting re-reads and lost detail after each compaction. Compare with requesting Anthropic's 1-hour cache, about 38% on the same session.
-    - Cache warming (to explore, alongside idle compaction): while idle, send a small request that reads the cache just before it expires, so it stays warm without losing context, and stop after a set time (Pi stops after 30 minutes). The same replay put it at about 31% saved when stopping after 30 minutes and 37% after 60, close to the 1-hour cache, so it matters most for providers that offer no longer cache. Needs the same per-provider cache lifetime.
-    - `prompt_cache_key` for OpenAI-compatible providers (to explore): send a stable key per session so the server can route a session's requests to the same cache. Rho sends none today. It might help OpenAI-compatible gateways in front of Gemini and other models; check which servers honor it and that the rest ignore it.
+12. **Later:** images in TUI, native Gemini API, extension SDK, in-memory extension transport, optional compaction settings, custom key bindings (`tui.keybindings` is parsed but not applied yet; `/keybindings` lists the fixed bindings).
 
 ## 17. Decisions on former open questions
 

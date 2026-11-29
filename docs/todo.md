@@ -10,11 +10,13 @@ In order of how much they matter for adoption:
 
 1. **Approval before commands or edits.** Rho never asks before running `bash` or writing files. Many users ask about this first. Not decided: whether Rho should have it, and if so whether in core or as a bundled, opt-in extension with a simple policy (for example, ask before `bash`, or before writes outside the project) that works in both the TUI and GUI. Today it exists only as the `guard.go` example. As an extension it would also need [prompts that show what is asked](#prompts-that-show-what-is-asked-to-discuss); [failing hooks block](#hooks-fail-closed-done) either way.
 2. **Read-only search tools.** **Done:** built-in `grep`, `find` and `ls` (spec §5), offered in side conversations and whenever `bash` is not.
-3. **Native Anthropic provider.** Deferred in the spec. Going through an OpenAI-compatible endpoint loses prompt-caching control and thinking.
+3. **Native Anthropic provider.** **Done:** the Messages API provider (spec §6), with prompt caching and thinking.
 4. **File checkpoints and a changes view.** Item 1 in [feature-requests.md](feature-requests.md).
 5. **MCP.** A non-goal for core, but it is how most internal systems (docs, trackers, GitHub) get connected. A bridge written as an executable extension needs no core change.
 
 Smaller: an optional `powershell` tool so Windows works without Git Bash (as in pi), a note to the model after the third identical tool error in a row, a web fetch tool, and images in the TUI.
+
+GUI font: package JetBrains Mono Nerd Font (the Mono variant, whose icons are one cell wide) in the GUI's frontend assets and load it with `@font-face`, so code and tool output look the same, icons included, on every OS without installing anything. Ship its licence (SIL OFL 1.1) and Nerd Fonts' licence for the icon sets, and check the size: roughly 1 MB per style as WOFF2, so 4 to 5 MB for regular, bold, italic and bold italic. A lighter option is to ship only Symbols Nerd Font Mono and list it after the code font, so only the icons come from it. Picking from the system fonts instead would need the list from Go, since WebKit (macOS, Linux) has no `queryLocalFonts()`.
 
 ### Rho against pi on local models (measured 2026-11-23 to 25)
 
@@ -37,6 +39,14 @@ After these, both tools got 7 or 8 of 8 runs fully right on each task, with abou
 4. **How to test this again.** The proxy, runner and hidden tests were throwaway scripts. If this is repeated, keep them as a small suite (under `scripts/`, since it needs a live model) and try each change on at least two quite different models before keeping it, so the harness is not tuned to one model. Open-ended prompts ("find the most important bug") were too slow on 128K local models (25 to 45 minutes a run) and varied too much between runs to compare anything. Scoped tasks with hidden tests took 1 to 3 minutes.
 
 Seen in both tools, so model behavior rather than harness: running `go build` in the repository (leaving a binary) despite "do not change any files", changes outside what was asked, and test files left unformatted.
+
+### Prompt cache (to explore)
+
+Ideas from reviewing a long Sonnet session, where cache expiry during idle time was about 44% of the cost. The status bar already shows cache use.
+
+- **Idle compaction:** compact while the provider's prompt cache is still warm, just before it expires (Anthropic's default cache lasts 5 minutes from the last request sent, so time it from when the request goes out, not from when the reply ends), so the next turn does not rewrite the whole context. Needs a setting to turn it on, a minimum context size (global or per model) and a cache lifetime per provider (none for llama-server, which keeps the last prompt until another request replaces it). Replaying a long Sonnet session put the saving at about 60% (55-66% depending on summary size), before counting re-reads and lost detail after each compaction. Compare with requesting Anthropic's 1-hour cache, about 38% on the same session.
+- **Cache warming,** an alternative to idle compaction: while idle, send a small request that reads the cache just before it expires, so it stays warm without losing context, and stop after a set time (Pi stops after 30 minutes). The same replay put it at about 31% saved when stopping after 30 minutes and 37% after 60, close to the 1-hour cache, so it matters most for providers that offer no longer cache. Needs the same per-provider cache lifetime.
+- **`prompt_cache_key` for OpenAI-compatible providers:** send a stable key per session so the server can route a session's requests to the same cache. Rho sends none today. It might help OpenAI-compatible gateways in front of Gemini and other models; check which servers honor it and that the rest ignore it.
 
 ## 2. Extensibility
 
@@ -110,7 +120,7 @@ pi exposes most of this (`before_provider_request`, `before_provider_headers`, `
 2. **A `before_send` hook on each attempt,** with the same fields and an estimated token count, at the provider seam where `ratelimit.Wrap` is, so retries and compaction pass through it. Replying later delays the attempt; `{"block": "reason"}` stops it. Items 1 and 2 are one design (an attempt and its outcome) and close the gap the limiter showed.
 3. **Per-extension settings,** for example `[extensions.settings.<name>]`, passed in `initialize` and perhaps declared there so `/config` can list them. Any extension with options needs this.
 4. **Request headers** as an `{"headers": {...}}` result of `before_send`, rather than another hook.
-5. **Providers written as extensions** (`provider/stream`): the most power and the most work (streaming over JSON-RPC, cancellation, usage). It would also let the deferred native Anthropic provider ship as an extension.
+5. **Providers written as extensions** (`provider/stream`): the most power and the most work (streaming over JSON-RPC, cancellation, usage). It would also let providers such as a native Gemini API ship as extensions.
 
 The same test against other built-ins: approval needs [hooks that fail closed](#hooks-fail-closed-done) and [prompts that show what is asked](#prompts-that-show-what-is-asked-to-discuss); plan mode (`agent/set_tools`) and custom compaction (`before_compaction`) work today; file checkpoints mostly work with `before_tool_call` and `tool_end` but miss what `bash` changes (a limit for core too); "a turn needs you" notifications have `turn_end` but nothing for a prompt waiting on the user (pi has `ui_prompt_start` and `ui_prompt_end`).
 
@@ -251,4 +261,4 @@ A profile is a named bundle of system prompt, allowed tools, context rules, skil
 
 1. Changes 1 to 8 and RPC mode are done.
 2. Parallel tool calls (done: consecutive `read`, `grep`, `find` and `ls` calls run together) and HTML export (done: `/export` and `rho export`).
-3. The Anthropic provider and the approval extension, in whichever order users need.
+3. The approval extension (the Anthropic provider is done).
