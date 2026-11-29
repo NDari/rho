@@ -18,7 +18,9 @@ Smaller: an optional `powershell` tool so Windows works without Git Bash (as in 
 
 GUI font. **Done:** JetBrains Mono NL with the icons of JetBrainsMonoNL Nerd Font Mono, bundled with the GUI (spec §18).
 
-Licences of the Go dependencies in the downloads: `rho` and `rho-gui` compile in many modules (MIT, BSD, Apache 2.0 among them), whose licences ask for their notices, and Apache's `NOTICE` files, to come with binary copies. The release archives and `Rho.app` carry only Rho's `LICENSE` (and the GUI's font licences). Google's `go-licenses` could gather them at release time (`go-licenses save` for each binary, or `go-licenses report` into one file), added to the archives and `Rho.app` like the font licences. It would be a new tool in the release workflow.
+Licences of the dependencies in the downloads. **Done:** `THIRD_PARTY_LICENSES.txt`, a licence gate in CI, and SBOMs (docs/releasing.md).
+
+npm packages in the GUI's SBOMs: the `rho-gui` SBOMs list only Go modules, since syft cannot see the npm packages compiled into the embedded frontend (`markdown-it`, `highlight.js` and the rest, which handle model and tool output and have had denial-of-service CVEs). Scanning `gui/frontend/package-lock.json` would be wrong both ways: it drops `svelte` and `clsx` (dev dependencies whose runtime is bundled) or, with dev dependencies, adds hundreds of build tools, and it keeps `argparse`, which is not bundled. Plan: have rollup-plugin-license also write the bundled packages (name, version, `pkg:npm` purl, licence), and replace GoReleaser's direct syft call for the `rho-gui` archives with a small `sbom.sh` that unpacks the archive, adds that list and runs syft once, so each download keeps one SBOM with both; the `macos-app` job's SBOM step calls the same script. Check with `task release:check` that the 10 npm packages appear next to the Go modules.
 
 ### Rho against pi on local models (measured 2026-11-23 to 25)
 

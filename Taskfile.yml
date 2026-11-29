@@ -63,6 +63,49 @@ tasks:
       - v=$("{{.DEST}}/rho{{exeExt}}" --version) && v=${v#rho version } && cd gui && go build -tags purego,production -ldflags "{{.GUI_LDFLAGS}} -X main.version=$v" -o "{{.DEST}}/rho-gui{{exeExt}}" .
       - echo "Installed rho and rho-gui in {{.DEST}}"
 
+  licenses:
+    desc: Write THIRD_PARTY_LICENSES.txt from the Go modules and npm packages in the binaries (needs go-licenses)
+    deps: [frontend]
+    cmds:
+      - bash scripts/licenses.sh
+
+  licenses:check:
+    desc: Fail if a dependency's licence is not allowed or THIRD_PARTY_LICENSES.txt is out of date
+    deps: [frontend]
+    cmds:
+      - bash scripts/licenses.sh check
+
+  ci:
+    desc: Run the CI checks here before pushing (macOS and Windows only cross-compiled and vetted)
+    cmds:
+      - task: licenses:check
+      - go build ./...
+      - go vet ./...
+      - for: [darwin, windows]
+        cmd: GOOS={{.ITEM}} go vet ./...
+      # The race detector needs cgo.
+      - CGO_ENABLED=1 go test -race ./...
+      - golangci-lint run
+      - task: ci:gui
+      - goreleaser check
+
+  ci:gui:
+    internal: true
+    deps: [frontend]
+    dir: gui
+    cmds:
+      - cd frontend && npm run check
+      - go vet -tags purego ./...
+      - CGO_ENABLED=1 go test -race ./bridge/...
+      - for: [linux/amd64, linux/arm64, darwin/arm64, windows/amd64]
+        cmd: GOOS={{splitList "/" .ITEM | first}} GOARCH={{splitList "/" .ITEM | last}} go build -tags purego,production -o /dev/null .
+      - golangci-lint run --build-tags purego
+
+  release:check:
+    desc: Build a snapshot release into dist/ the way the release job does (needs syft for the SBOMs)
+    cmds:
+      - goreleaser release --snapshot --clean --parallelism 2
+
   test:
     desc: Run the tests of both Go modules
     # The GUI embeds the built frontend, so it must exist first.
@@ -88,6 +131,7 @@ tasks:
       - ../main.go
     generates:
       - dist/index.html
+      - dist/third-party-licenses.txt
     cmds:
       - npm run build
 

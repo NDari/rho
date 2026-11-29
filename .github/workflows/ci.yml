@@ -14,8 +14,12 @@ permissions:
   contents: read
 
 jobs:
+  licenses:
+    uses: ./.github/workflows/licenses.yml
+
   test:
     name: test (${{ matrix.os }})
+    needs: licenses
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +41,7 @@ jobs:
         run: go test -race ./...
 
   lint:
+    needs: licenses
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -466,6 +466,7 @@ A desktop frontend built with [Wails](https://wails.io) v3. It is a frontend lik
 - Every release has `rho` on its own for each platform, for general use: `rho_<version>_linux_amd64.tar.gz`, `rho_<version>_linux_arm64.tar.gz`, `rho_<version>_darwin_arm64.tar.gz` and `rho_<version>_windows_amd64.zip`.
 - Next to them, the GUI downloads, for those who want it: `rho-gui_<version>_linux_amd64.tar.gz`, `rho-gui_<version>_linux_arm64.tar.gz` (both with the desktop entry and icon) and `rho-gui_<version>_windows_amd64.zip` hold `rho-gui` and `rho`; on macOS (Apple silicon only) `Rho_<version>_macos.zip` holds `Rho.app` with both programs. The macOS archive `Rho.app` is built from goes only to the job that builds it and is not published.
 - Both programs always have the same version.
+- Every archive carries `LICENSE` and `THIRD_PARTY_LICENSES.txt` (the licences of the Go modules and npm packages compiled in; see docs/releasing.md), and each has an SPDX SBOM next to it (`<archive>.sbom.json`).
 - `checksums.txt` covers every published file. goreleaser creates the release as a draft; the `macos-app` job adds `Rho.app` and its checksum, then publishes it, so a published release is always complete.
 
 ### Update checks

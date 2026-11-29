@@ -1,0 +1,39 @@
+name: Licences
+
+# The licence gate: fails when a dependency's licence is not allowed or
+# THIRD_PARTY_LICENSES.txt is out of date (scripts/licenses.sh check). It is
+# quick, so CI and GUI run it first and start their slower jobs only when it
+# passes.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  licenses:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            gui/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+      - name: Install go-licenses
+        run: go install github.com/google/go-licenses/v2@v2.0.1
+      - name: Build the frontend
+        # Lists the bundled npm packages and fails on a licence it does not
+        # allow (gui/frontend/vite.config.ts).
+        run: npm ci && npm run build
+        working-directory: gui/frontend
+      - name: Check the licences
+        run: bash scripts/licenses.sh check

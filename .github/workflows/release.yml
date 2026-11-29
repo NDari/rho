@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # GoReleaser makes the archives' SBOMs with syft.
+      - uses: anchore/sbom-action/download-syft@v0.24.4
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
@@ -67,17 +69,23 @@ jobs:
           MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
           MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+      - name: Make the SBOM of Rho.app
+        # Named like GoReleaser's SBOMs of the other archives.
+        run: |
+          zip=$(ls dist/Rho_*_macos.zip)
+          syft scan "$zip" --output spdx-json="$zip.sbom.json"
       - name: Add Rho.app to the checksums
         run: |
           gh release download "$GITHUB_REF_NAME" --pattern checksums.txt --dir dist
           cd dist
-          shasum -a 256 Rho_*_macos.zip >> checksums.txt
+          shasum -a 256 Rho_*_macos.zip Rho_*_macos.zip.sbom.json >> checksums.txt
           cat checksums.txt
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload Rho.app and publish the release
         run: |
-          gh release upload "$GITHUB_REF_NAME" dist/Rho_*_macos.zip dist/checksums.txt --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/Rho_*_macos.zip dist/Rho_*_macos.zip.sbom.json dist/checksums.txt --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -85,6 +85,7 @@ archives:
         formats: [zip]
     files:
       - LICENSE
+      - THIRD_PARTY_LICENSES.txt
       - README.md
       - docs/configuration.md
       - docs/extensions.md
@@ -99,6 +100,7 @@ archives:
         formats: [zip]
     files:
       - LICENSE
+      - THIRD_PARTY_LICENSES.txt
       - README.md
       - docs/configuration.md
       - docs/extensions.md
@@ -121,6 +123,7 @@ archives:
     formats: [tar.gz]
     files:
       - LICENSE
+      - THIRD_PARTY_LICENSES.txt
       - src: gui/frontend/src/assets/fonts/README.md
         dst: fonts/README.md
       - src: gui/frontend/src/assets/fonts/OFL.txt
@@ -144,14 +147,21 @@ notarize:
         wait: true
         timeout: 20m
 
+# A Software Bill of Materials (SPDX JSON, made with syft) next to each
+# published archive. Rho.app gets its own in the macos-app job.
+sboms:
+  - id: sbom
+    artifacts: archive
+    ids: [rho, rho-gui]
+
 checksum:
   name_template: checksums.txt
-  ids: [rho, rho-gui]
+  ids: [rho, rho-gui, sbom]
 
 # The release stays a draft until the macos-app job has added Rho.app and
 # its checksum, so the updaters never see a release without them.
 release:
-  ids: [rho, rho-gui]
+  ids: [rho, rho-gui, sbom]
   draft: true
 
 changelog:

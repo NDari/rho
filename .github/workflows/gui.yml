@@ -5,16 +5,20 @@ name: GUI
 on:
   push:
     branches: [main]
-    paths: ["gui/**", "core/**", "go.mod", "go.sum", ".github/workflows/gui.yml"]
+    paths: ["gui/**", "core/**", "go.mod", "go.sum", "THIRD_PARTY_LICENSES.txt", "scripts/licenses.sh", ".github/workflows/gui.yml", ".github/workflows/licenses.yml"]
   pull_request:
-    paths: ["gui/**", "core/**", "go.mod", "go.sum", ".github/workflows/gui.yml"]
+    paths: ["gui/**", "core/**", "go.mod", "go.sum", "THIRD_PARTY_LICENSES.txt", "scripts/licenses.sh", ".github/workflows/gui.yml", ".github/workflows/licenses.yml"]
   workflow_call:
 
 permissions:
   contents: read
 
 jobs:
+  licenses:
+    uses: ./.github/workflows/licenses.yml
+
   gui:
+    needs: licenses
     runs-on: ubuntu-latest
     env:
       # Wails' pure-Go backend; with cgo some Wails packages need GTK headers.
