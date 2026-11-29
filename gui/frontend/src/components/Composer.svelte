@@ -241,6 +241,7 @@
     padding: 8px 10px;
     line-height: 1.45;
     border-radius: 10px;
+    font-family: var(--mono);
   }
   .busy textarea {
     border-color: var(--accent);
