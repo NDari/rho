@@ -15,6 +15,8 @@
 # `task licenses:check` do both.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The same order on every machine: sort by bytes, not by the locale.
+export LC_ALL=C
 
 out=THIRD_PARTY_LICENSES.txt
 npm_list=gui/frontend/dist/third-party-licenses.txt
@@ -56,7 +58,7 @@ entry() {
 	# The module cache writes capitals as ! and the lower-case letter.
 	mod=$(sed 's/!\([a-z]\)/\u\1/g' <<<"$mod")
 	printf '== %s %s%s\n\n' "$mod" "$version" "${sub:+ (${sub#/})}"
-	find "$dir" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' \) | LC_ALL=C sort | while read -r f; do
+	find "$dir" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' \) | sort | while read -r f; do
 		sed -e 's/[[:space:]]*$//' "$f"
 		echo
 	done
