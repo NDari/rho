@@ -277,3 +277,46 @@ func TestStripANSI(t *testing.T) {
 		t.Errorf("StripANSI = %q", got)
 	}
 }
+
+// TestPreviewWritesNothing checks that edit and write previews show the
+// diff the call would make, or why it would fail, and leave the files
+// alone.
+func TestPreviewWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	env := &Env{Cwd: dir}
+	file := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(file, []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		tool    Previewer
+		args    string
+		added   int
+		removed int
+		err     string
+	}{
+		{"edit", Edit{}, `{"path": "a.txt", "edits": [{"old_text": "two", "new_text": "2"}]}`, 1, 1, ""},
+		{"edit that would fail", Edit{}, `{"path": "a.txt", "edits": [{"old_text": "three", "new_text": "3"}]}`, 0, 0, "old_text not found"},
+		{"write over a file", Write{}, `{"path": "a.txt", "content": "new\n"}`, 1, 2, ""},
+		{"write a new file in a new folder", Write{}, `{"path": "sub/b.txt", "content": "b\n"}`, 1, 0, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := tt.tool.Preview(env, json.RawMessage(tt.args))
+			if tt.err != "" {
+				if !r.IsError || !strings.Contains(r.Content[0].Text, tt.err) {
+					t.Fatalf("result = %+v, want error %q", r, tt.err)
+				}
+			} else if r.IsError || r.Display == nil || r.Display.Diff == nil || r.Display.Diff.Added != tt.added || r.Display.Diff.Removed != tt.removed {
+				t.Fatalf("result = %+v (display %+v)", r, r.Display)
+			}
+			if data, _ := os.ReadFile(file); string(data) != "one\ntwo\n" {
+				t.Errorf("a.txt changed to %q", data)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "sub")); err == nil {
+				t.Error("the preview created a folder")
+			}
+		})
+	}
+}

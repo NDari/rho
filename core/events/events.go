@@ -124,6 +124,10 @@ type ApprovalRequest struct {
 	Command string          `json:"command,omitempty"`
 	Path    string          `json:"path,omitempty"`
 	Args    json.RawMessage `json:"args,omitempty"`
+	// Display previews an edit or write: the diff it would make, computed
+	// without writing. PreviewError says why the call would fail instead.
+	Display      *Display `json:"display,omitempty"`
+	PreviewError string   `json:"preview_error,omitempty"`
 }
 
 // ApprovalEnd is emitted when an approval request is answered (or the

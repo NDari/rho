@@ -54,7 +54,7 @@ type approval struct {
 // approve decides whether call, with its final arguments, may run, asking
 // the user when the policy says so. aside calls are classed like any
 // other.
-func (a *Agent) approve(ctx context.Context, t tools.Tool, call provider.Block, args json.RawMessage) approval {
+func (a *Agent) approve(ctx context.Context, t tools.Tool, call provider.Block, args json.RawMessage, env *tools.Env) approval {
 	a.mu.Lock()
 	policy, approver := a.approvalPolicy, a.approver
 	a.mu.Unlock()
@@ -92,6 +92,14 @@ func (a *Agent) approve(ctx context.Context, t tools.Tool, call provider.Block, 
 	}()
 	if a.hasSteering() {
 		cancel(errSteered)
+	}
+	if p, ok := t.(tools.Previewer); ok {
+		// Show what an edit or write would change.
+		if r := p.Preview(env, args); r.IsError {
+			req.PreviewError = resultText(r)
+		} else {
+			req.Display = r.Display
+		}
 	}
 	a.emit(req)
 	ans, err := approver.Approve(actx, req)
@@ -134,6 +142,15 @@ func (a *Agent) approve(ctx context.Context, t tools.Tool, call provider.Block, 
 // errSteered is the cause of an approval prompt closed by a steering
 // message.
 var errSteered = errors.New("the user sent a message")
+
+// resultText joins the text blocks of a tool result.
+func resultText(r tools.Result) string {
+	var b strings.Builder
+	for _, c := range r.Content {
+		b.WriteString(c.Text)
+	}
+	return b.String()
+}
 
 func declinedResult(text string) *tools.Result {
 	return &tools.Result{Content: []provider.Block{provider.Text(text)}, IsError: true}

@@ -44,6 +44,15 @@ type writeArgs struct {
 
 // Execute implements Tool.
 func (Write) Execute(_ context.Context, env *Env, raw json.RawMessage, _ func(string)) Result {
+	return writeFile(env, raw, true)
+}
+
+// Preview implements Previewer: the diff the call would make, without
+// writing.
+func (Write) Preview(env *Env, raw json.RawMessage) Result { return writeFile(env, raw, false) }
+
+// writeFile writes the file in raw when write is set.
+func writeFile(env *Env, raw json.RawMessage, write bool) Result {
 	var a writeArgs
 	if err := decodeArgs(raw, &a); err != nil {
 		return errorResult("%v", err)
@@ -65,11 +74,13 @@ func (Write) Execute(_ context.Context, env *Env, raw json.RawMessage, _ func(st
 	if existed && isBinary(old) {
 		old = nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return errorResult("cannot create directory for %s: %v", shown, err)
-	}
-	if err := atomicWrite(path, []byte(*a.Content)); err != nil {
-		return errorResult("cannot write %s: %v", shown, err)
+	if write {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return errorResult("cannot create directory for %s: %v", shown, err)
+		}
+		if err := atomicWrite(path, []byte(*a.Content)); err != nil {
+			return errorResult("cannot write %s: %v", shown, err)
+		}
 	}
 	lines := strings.Count(*a.Content, "\n")
 	if *a.Content != "" && !strings.HasSuffix(*a.Content, "\n") {

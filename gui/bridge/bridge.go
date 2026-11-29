@@ -765,6 +765,9 @@ type UIRequest struct {
 	Options     []string `json:"options,omitempty"`
 	// Session is the label of the "yes for the session" answer (approve).
 	Session string `json:"session,omitempty"`
+	// Approval is the request an approve prompt asks about: its class,
+	// path, and the diff an edit would make or why it would fail.
+	Approval *events.ApprovalRequest `json:"approval,omitempty"`
 }
 
 // UIClose tells the frontend that nobody waits for the answer to the
@@ -851,7 +854,7 @@ func (u extUI) Confirm(ctx context.Context, title, message string) (bool, error)
 // reason after a colon.
 func (u extUI) Approve(ctx context.Context, req events.ApprovalRequest) (events.ApprovalAnswer, error) {
 	title, detail, session := req.Describe()
-	rep, err := u.b.ask(ctx, UIRequest{Kind: "approve", Title: title, Message: detail, Session: session})
+	rep, err := u.b.ask(ctx, UIRequest{Kind: "approve", Title: title, Message: detail, Session: session, Approval: &req})
 	if err != nil || !rep.ok {
 		return events.ApprovalAnswer{Answer: events.AnswerNo}, err
 	}

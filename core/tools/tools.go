@@ -53,6 +53,13 @@ type Concurrent interface {
 	Concurrent() bool
 }
 
+// Previewer is implemented by tools that can show what a call would do
+// without doing it (edit and write), for approval prompts. The result's
+// Display shows the change; an error result says why the call would fail.
+type Previewer interface {
+	Preview(env *Env, args json.RawMessage) Result
+}
+
 // IsConcurrent reports whether calls to t may run in parallel.
 func IsConcurrent(t Tool) bool {
 	c, ok := t.(Concurrent)

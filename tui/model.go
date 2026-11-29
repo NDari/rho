@@ -64,8 +64,12 @@ type dialog struct {
 	message string
 	// session is the label of the "yes for the session" answer (approve).
 	session string
-	input   textinput.Model
-	respond func(value string, ok bool) tea.Cmd
+	// approval is the request an approve dialog asks about, and sel the
+	// selected answer (0, No, when it opens).
+	approval *events.ApprovalRequest
+	sel      int
+	input    textinput.Model
+	respond  func(value string, ok bool) tea.Cmd
 }
 
 // Model is the Bubble Tea model.

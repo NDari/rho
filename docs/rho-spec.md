@@ -174,7 +174,7 @@ Before a tool call runs, after the `before_tool_call` hooks (so on the arguments
 - **No one to ask:** with `Options.Approval` `allow` (headless and RPC by default) nothing asks; with `deny`, or with no `Approver`, a call that would ask gets "Declined: this call needs the user's approval, and no one can answer here." and the turn goes on.
 - **Record:** the tool result entry's `approval` field, also in `tool_end`: `policy` (the mode did not ask), `user`, `session`, `config` (`approval.allow_tools`), `declined` or `declined_headless`; empty when approval is off or set to allow.
 - **Config:** `approval.mode` and `approval.allow_tools`. A project config may raise the mode (`off` < `auto` < `strict`), never lower it (a warning says so), and may not set `allow_tools`.
-- **Prompts:** for now the TUI and GUI show a dialog with the question, the command, path or arguments, and the four answers (TUI keys `y`, `s`, `n`/Esc, `r`). A fuller card with diff previews for edits is planned (approval.md, step 2).
+- **Prompts:** the TUI and GUI show an approval card, bordered in the theme's warning color: the question; for `edit` and `write`, the path and the diff the call would make, computed by the tool's `Preview` without writing (`tools.Previewer`; when the call would fail, the card says why instead); for `bash`, the highlighted command; otherwise the arguments. Then the four answers as a list, No first: there are no one-key answers, so a stray key cannot approve. The selection starts on No, the arrow keys move it, Enter confirms it and Esc is No; in the GUI the answers are also buttons. The request carries the preview as `display` and `preview_error`.
 
 ## 6. Providers
 

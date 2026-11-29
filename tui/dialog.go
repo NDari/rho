@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/NDari/rho/core/events"
+	"github.com/NDari/rho/core/tools"
 )
 
 // uiRequestMsg asks the TUI to show a prompt on behalf of an extension.
@@ -21,9 +22,11 @@ type uiRequestMsg struct {
 	title   string
 	message string // for close, why the prompt was closed
 	session string // for approve, the "yes for the session" label
-	options []string
-	key     string
-	reply   chan uiReply
+	// approval is the request of an approve prompt.
+	approval *events.ApprovalRequest
+	options  []string
+	key      string
+	reply    chan uiReply
 	// done is closed when the asker stops waiting for the answer.
 	done <-chan struct{}
 }
@@ -59,17 +62,22 @@ func (m *Model) handleDialogKey(msg tea.KeyPressMsg) tea.Cmd {
 	d := m.dlg
 	switch d.kind {
 	case "approve":
-		switch strings.ToLower(msg.String()) {
-		case "y", "enter":
-			m.dlg = nil
-			return d.respond(events.AnswerYes, true)
-		case "s":
-			m.dlg = nil
-			return d.respond(events.AnswerSession, true)
-		case "n", "esc", "ctrl+c":
+		// No one-key answers, so a stray key cannot approve: the
+		// selection starts on No and moves with the arrow keys.
+		answers := approvalAnswers(d.session)
+		switch msg.String() {
+		case "left", "up":
+			d.sel = max(0, d.sel-1)
+		case "right", "down":
+			d.sel = min(len(answers)-1, d.sel+1)
+		case "esc", "ctrl+c":
 			m.dlg = nil
 			return d.respond(events.AnswerNo, true)
-		case "r":
+		case "enter":
+			if answers[d.sel].value != events.AnswerReason {
+				m.dlg = nil
+				return d.respond(answers[d.sel].value, true)
+			}
 			// Ask for the reason in place of the prompt, so closing the
 			// prompt also closes this.
 			ti := textinput.New()
@@ -90,6 +98,7 @@ func (m *Model) handleDialogKey(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			m.dlg = next
 		}
+		m.dirty = true
 		return nil
 	case "confirm":
 		switch strings.ToLower(msg.String()) {
@@ -118,6 +127,9 @@ func (m *Model) handleDialogKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *Model) dialogView() []string {
 	d := m.dlg
+	if d.kind == "approve" {
+		return m.approvalView(d)
+	}
 	w := max(10, m.width)
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(c(m.theme.Accent)).Width(w-2).Padding(0, 1)
 	var body []string
@@ -128,8 +140,7 @@ func (m *Model) dialogView() []string {
 	switch d.kind {
 	case "confirm":
 		body = append(body, m.st.muted.Render("y / enter: yes · n / esc: no"))
-	case "approve":
-		body = append(body, m.st.muted.Render("y / enter: yes · s: "+d.session+" · n / esc: no, and end the turn · r: no, and say why"))
+
 	default:
 		body = append(body, d.input.View(), m.st.muted.Render("enter: ok · esc: cancel"))
 	}
@@ -173,7 +184,7 @@ func (m *Model) handleUIRequest(r uiRequestMsg) {
 		m.dlg = &dialog{kind: "confirm", title: r.title, message: r.message, respond: func(v string, ok bool) tea.Cmd { send(v, ok); return nil }}
 		m.prompts[r.id] = openPrompt{title: r.title, dlg: m.dlg}
 	case "approve":
-		m.dlg = &dialog{kind: "approve", title: r.title, message: r.message, session: r.session, respond: func(v string, ok bool) tea.Cmd { send(v, ok); return nil }}
+		m.dlg = &dialog{kind: "approve", title: r.title, message: r.message, session: r.session, approval: r.approval, respond: func(v string, ok bool) tea.Cmd { send(v, ok); return nil }}
 		m.prompts[r.id] = openPrompt{title: r.title, dlg: m.dlg}
 	case "input":
 		ti := textinput.New()
@@ -273,10 +284,68 @@ func (u UI) Confirm(ctx context.Context, title, message string) (bool, error) {
 	return rep.ok, err
 }
 
+// approvalAnswer is one answer of an approval prompt.
+type approvalAnswer struct{ label, value string }
+
+// approvalAnswers lists the answers in the order shown, No first (where
+// the selection starts).
+func approvalAnswers(session string) []approvalAnswer {
+	return []approvalAnswer{
+		{"No, and end the turn", events.AnswerNo},
+		{"No, and say why", events.AnswerReason},
+		{"Yes", events.AnswerYes},
+		{session, events.AnswerSession},
+	}
+}
+
+// approvalView draws an approval prompt as a card: the question, then the
+// command (highlighted), the diff an edit would make, or the arguments,
+// and the answers. It stands out with the warning color.
+func (m *Model) approvalView(d *dialog) []string {
+	w := max(20, m.width)
+	inner := w - 4
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(c(m.theme.Warning)).Width(w-2).Padding(0, 1)
+	body := []string{m.st.warning.Bold(true).Render("? " + d.title)}
+	req := d.approval
+	// Leave room for the transcript above the card.
+	maxRows := max(6, m.height/2-6)
+	switch {
+	case req != nil && req.Display != nil && req.Display.Diff != nil:
+		body = append(body, m.st.muted.Render(tools.DisplayPath(m.app.Paths.Cwd, req.Path)))
+		side := m.app.Config.TUI.SideBySideWidth > 0 && inner >= m.app.Config.TUI.SideBySideWidth
+		body = append(body, m.diffR.Render(req.Display.Diff, req.Display.Path, inner, side, maxRows)...)
+	case req != nil && req.Class == events.ClassBash:
+		lines := strings.Split(d.message, "\n")
+		if len(lines) > maxRows {
+			lines = append(lines[:maxRows], fmt.Sprintf("... %d more lines", len(lines)-maxRows))
+		}
+		body = append(body, m.hl.Highlight("command.sh", lines)...)
+	case d.message != "":
+		lines := strings.Split(d.message, "\n")
+		if len(lines) > maxRows {
+			lines = append(lines[:maxRows], fmt.Sprintf("... %d more lines", len(lines)-maxRows))
+		}
+		body = append(body, lines...)
+	}
+	if req != nil && req.PreviewError != "" {
+		body = append(body, m.st.warning.Render("This call would fail: "+req.PreviewError))
+	}
+	body = append(body, "")
+	for i, a := range approvalAnswers(d.session) {
+		if i == d.sel {
+			body = append(body, m.st.selected.Render("> "+a.label))
+		} else {
+			body = append(body, m.st.muted.Render("  "+a.label))
+		}
+	}
+	body = append(body, m.st.subtle.Render("↑/↓ choose · enter: confirm · esc: no"))
+	return strings.Split(box.Render(strings.Join(body, "\n")), "\n")
+}
+
 // Approve asks whether a tool call may run (agent.Approver).
 func (u UI) Approve(ctx context.Context, req events.ApprovalRequest) (events.ApprovalAnswer, error) {
 	title, detail, session := req.Describe()
-	rep, err := u.ask(ctx, uiRequestMsg{kind: "approve", title: title, message: detail, session: session})
+	rep, err := u.ask(ctx, uiRequestMsg{kind: "approve", title: title, message: detail, session: session, approval: &req})
 	if err != nil {
 		return events.ApprovalAnswer{Answer: events.AnswerNo}, err
 	}

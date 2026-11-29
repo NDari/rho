@@ -10,7 +10,7 @@
   import Composer, { type CommandInfo } from "./components/Composer.svelte";
   import StatusBar from "./components/StatusBar.svelte";
   import Picker, { type PickAction, type PickItem } from "./components/Picker.svelte";
-  import Dialog, { type DialogSpec } from "./components/Dialog.svelte";
+  import Dialog, { type ApprovalRequest, type DialogSpec } from "./components/Dialog.svelte";
   import SearchBar from "./components/SearchBar.svelte";
   import Setup from "./components/Setup.svelte";
   import Settings from "./components/Settings.svelte";
@@ -25,6 +25,7 @@
     placeholder?: string;
     options?: string[];
     session?: string;
+    approval?: ApprovalRequest;
   }
 
   interface PickerSpec {
@@ -224,6 +225,7 @@
         message: r.message,
         placeholder: r.placeholder,
         session: r.session,
+        approval: r.approval,
         respond: (v, ok) => {
           dialog = null;
           answer(v, ok);

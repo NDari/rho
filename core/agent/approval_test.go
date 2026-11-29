@@ -276,6 +276,41 @@ func TestApprovalWithoutAUser(t *testing.T) {
 	}
 }
 
+// TestApprovalPreview checks that an edit's prompt shows the diff it would
+// make, and one that would fail says why, without changing the file.
+func TestApprovalPreview(t *testing.T) {
+	outside := t.TempDir()
+	file := filepath.Join(outside, "a.txt")
+	if err := os.WriteFile(file, []byte("one\ntwo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var seen []events.ApprovalRequest
+	ap := &approver{answer: func(_ context.Context, req events.ApprovalRequest) (events.ApprovalAnswer, error) {
+		if data, _ := os.ReadFile(file); string(data) != "one\ntwo\n" {
+			t.Errorf("the file changed before the answer: %q", data)
+		}
+		seen = append(seen, req)
+		return events.ApprovalAnswer{Answer: events.AnswerReason, Reason: "no"}, nil
+	}}
+	a, _, _ := newApprovalAgent(t, config.ApprovalAuto, ApprovalAsk, ap,
+		call("edit", map[string]any{"path": file, "edits": []map[string]string{{"old_text": "two", "new_text": "2"}}}),
+		call("edit", map[string]any{"path": file, "edits": []map[string]string{{"old_text": "three", "new_text": "3"}}}),
+		fake.Step{Text: "done"},
+	)
+	if err := a.Run(context.Background(), provider.UserText("go")); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 2 {
+		t.Fatalf("asked %d times", len(seen))
+	}
+	if d := seen[0].Display; d == nil || d.Diff == nil || d.Diff.Added != 1 || d.Diff.Removed != 1 || seen[0].PreviewError != "" {
+		t.Errorf("first prompt: display %+v, error %q", d, seen[0].PreviewError)
+	}
+	if seen[1].Display != nil || !strings.Contains(seen[1].PreviewError, "old_text not found") {
+		t.Errorf("second prompt: display %+v, error %q", seen[1].Display, seen[1].PreviewError)
+	}
+}
+
 func TestApprovalAllowTools(t *testing.T) {
 	ap := &approver{answer: answers(events.AnswerNo)}
 	a, _, _ := newApprovalAgent(t, config.ApprovalAuto, ApprovalAsk, ap, call("deploy", map[string]string{}), fake.Step{Text: "done"})

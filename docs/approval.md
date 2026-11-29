@@ -92,8 +92,8 @@ Answers:
 | No | Do not run it and end the turn; the model gets "The user declined this call." |
 | No, and say why | Do not run it; the model gets the reason as the tool result, and the turn goes on. |
 
-- **TUI:** a card above the input, like the tool cards, with the command, diff or arguments. Keys: `y`, `s` (session), `n`, `r` (no, with a reason); Esc cancels the turn.
-- **GUI:** the same card in the transcript with buttons, and the window asks for attention.
+- **TUI:** a card above the input, like the tool cards, with the command, diff or arguments, and the answers as a list. There are no one-key answers, so a stray key cannot approve: the selection starts on "No", the arrow keys move it, Enter confirms it and Esc is "No".
+- **GUI:** the same card, with the answers as buttons and the same keys, and the window asks for attention.
 - **Notifications** (feature request 3) get their "needs your answer" case from `approval_request`.
 
 ## Headless and RPC
@@ -118,8 +118,8 @@ Each tool result entry gets an `approval` field: `"policy"` (no prompt was neede
 ## Work, in order
 
 1. **Done.** Core: classes, policy and config (with the project rule), the `Approver` the TUI and GUI set (`agent.SetApprover`, not on `ext.UI`, which extensions use), the events, session grants, the record, and `--approval` for headless and RPC mode. Tests for every class and mode, the answers, fail-closed behavior, steering and cancelling. The TUI and GUI got a simple dialog in the meantime.
-2. **TUI:** the approval card with diff previews (needs a preview mode in `edit` and `write`).
-3. **GUI:** the card and window attention; the settings forms get `approval.mode` and `approval.allow_tools`.
+2. **Done.** The approval card with diff previews in the TUI and GUI (`Preview` on `edit` and `write`).
+3. **GUI:** the card and the settings fields are done; the window asking for attention remains.
 4. **RPC:** the capability and `ui/approve` in [rpc.md](rpc.md).
 5. **Docs:** spec §5 and §13, configuration.md, and the `guard.go` example reworded as a way to add rules on top.
 

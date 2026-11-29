@@ -62,6 +62,15 @@ type editArgs struct {
 
 // Execute implements Tool.
 func (Edit) Execute(_ context.Context, env *Env, raw json.RawMessage, _ func(string)) Result {
+	return editFile(env, raw, true)
+}
+
+// Preview implements Previewer: the diff the call would make, or the error
+// it would fail with, without writing.
+func (Edit) Preview(env *Env, raw json.RawMessage) Result { return editFile(env, raw, false) }
+
+// editFile applies the edits in raw, writing the file when write is set.
+func editFile(env *Env, raw json.RawMessage, write bool) Result {
 	var a editArgs
 	if err := decodeArgs(raw, &a); err != nil {
 		return errorResult("%v", err)
@@ -135,12 +144,14 @@ func (Edit) Execute(_ context.Context, env *Env, raw json.RawMessage, _ func(str
 		text = text[:start] + newText + text[end:]
 	}
 
-	out := text
-	if crlf {
-		out = strings.ReplaceAll(out, "\n", "\r\n")
-	}
-	if err := atomicWrite(path, []byte(bom+out)); err != nil {
-		return errorResult("cannot write %s: %v", shown, err)
+	if write {
+		out := text
+		if crlf {
+			out = strings.ReplaceAll(out, "\n", "\r\n")
+		}
+		if err := atomicWrite(path, []byte(bom+out)); err != nil {
+			return errorResult("cannot write %s: %v", shown, err)
+		}
 	}
 	diff := MakeDiff(before, text, 3)
 	msg := fmt.Sprintf("Edited %s: %d edit(s) applied (+%d -%d lines)", shown, len(a.Edits), diff.Added, diff.Removed)

@@ -38,7 +38,7 @@ func allEvents() []Event {
 		Status{Key: "k", Text: "v"},
 		ModelChanged{Model: "m2"},
 		SessionChanged{SessionID: "s", Path: "/p", Aside: true},
-		ApprovalRequest{ID: "c1", Tool: "bash", Class: ClassBash, Command: "ls", Args: json.RawMessage(`{"command":"ls"}`)},
+		ApprovalRequest{ID: "c1", Tool: "edit", Class: ClassEditOutside, Path: "/x/a.go", Args: json.RawMessage(`{"path":"/x/a.go"}`), Display: &Display{Kind: "diff", Path: "/x/a.go", Diff: &Diff{Added: 1}}, PreviewError: "e"},
 		ApprovalEnd{ID: "c1", Decision: Declined, Reason: "not now"},
 	}
 }

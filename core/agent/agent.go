@@ -1313,7 +1313,7 @@ func (a *Agent) execute(ctx context.Context, byName map[string]tools.Tool, call 
 	}
 	// Approval comes after the hooks, so it sees the arguments the call
 	// will run with.
-	ap := a.approve(ctx, t, call, args)
+	ap := a.approve(ctx, t, call, args, env)
 	if ap.declined != nil {
 		return *ap.declined, args, ap.record
 	}

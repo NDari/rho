@@ -1,4 +1,15 @@
 <script lang="ts" module>
+  import type { Diff } from "../../bindings/github.com/NDari/rho/core/events/models";
+
+  // ApprovalRequest is the part of events.ApprovalRequest the approval
+  // card shows (it arrives in an event, so it has no generated binding).
+  export interface ApprovalRequest {
+    class: string;
+    path?: string;
+    display?: { diff?: Diff; path?: string };
+    preview_error?: string;
+  }
+
   export interface DialogSpec {
     // approve: a tool call waiting for approval. It answers "yes",
     // "session", "no", or "reason:" and the reason (events.Answer*).
@@ -9,12 +20,15 @@
     initial?: string;
     // session is the label of the "yes for the session" answer (approve).
     session?: string;
+    // approval is the request an approve dialog asks about.
+    approval?: ApprovalRequest;
     respond: (value: string, ok: boolean) => void;
   }
 </script>
 
 <script lang="ts">
   import { onMount } from "svelte";
+  import DiffView from "./DiffView.svelte";
 
   let { spec }: { spec: DialogSpec } = $props();
   // svelte-ignore state_referenced_locally
@@ -24,7 +38,37 @@
   // asking is set when an approval is being declined with a reason.
   let asking = $state(false);
 
-  onMount(() => (spec.kind === "input" ? inputEl?.focus() : okEl?.focus()));
+  // The answers of an approval card. There are no one-key answers, so a
+  // stray key cannot approve: the selection starts on No, the arrow keys
+  // move it and Enter confirms it.
+  const answers = $derived(
+    spec.kind === "approve"
+      ? [
+          { label: "No, and end the turn", value: "no", title: "Do not run it, and end the turn" },
+          { label: "No, and say why", value: "reason", title: "Do not run it, tell the model why, and go on" },
+          { label: "Yes", value: "yes", title: "Run it" },
+          { label: spec.session ?? "Yes for the session", value: "session", title: "Run it, and calls like it for the rest of this session" },
+        ]
+      : [],
+  );
+  let sel = $state(0);
+  let answerEls: HTMLButtonElement[] = $state([]);
+
+  function choose(i: number) {
+    if (answers[i].value === "reason") why();
+    else spec.respond(answers[i].value, true);
+  }
+
+  function move(by: number) {
+    sel = Math.max(0, Math.min(answers.length - 1, sel + by));
+    answerEls[sel]?.focus();
+  }
+
+  onMount(() => {
+    if (spec.kind === "input") inputEl?.focus();
+    else if (spec.kind === "approve") answerEls[0]?.focus();
+    else okEl?.focus();
+  });
 
   function why() {
     asking = true;
@@ -43,13 +87,18 @@
         }
         return;
       }
-      const answers: Record<string, string> = { y: "yes", Enter: "yes", s: "session", n: "no", Escape: "no" };
-      if (e.key in answers) {
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
         e.preventDefault();
-        spec.respond(answers[e.key], true);
-      } else if (e.key === "r") {
+        move(-1);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
         e.preventDefault();
-        why();
+        move(1);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        choose(sel);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        spec.respond("no", true);
       }
       return;
     }
@@ -68,10 +117,17 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="backdrop" onkeydown={key}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={spec.title}>
+  <div class="dialog" class:approve={spec.kind === "approve"} role="dialog" aria-modal="true" aria-label={spec.title}>
     <div class="title">{spec.title}</div>
     {#if spec.kind === "approve"}
-      {#if spec.message}<pre class="detail">{spec.message}</pre>{/if}
+      {@const d = spec.approval?.display}
+      {#if d?.diff}
+        <div class="path">{spec.approval?.path}</div>
+        <div class="diff"><DiffView diff={d.diff} path={d.path ?? ""} maxRows={60} /></div>
+      {:else if spec.message}<pre class="detail">{spec.message}</pre>{/if}
+      {#if spec.approval?.preview_error}
+        <div class="fail">This call would fail: {spec.approval.preview_error}</div>
+      {/if}
       {#if asking}
         <input bind:this={inputEl} bind:value placeholder="why not (sent to the model)" />
         <div class="buttons">
@@ -79,12 +135,18 @@
           <button class="primary" onclick={() => spec.respond("reason:" + value, true)}>Send</button>
         </div>
       {:else}
-        <div class="buttons approve">
-          <button onclick={why} title="Do not run it, tell the model why, and go on (r)">No, and say why</button>
-          <button onclick={() => spec.respond("no", true)} title="Do not run it, and end the turn (n, Esc)">No</button>
-          <button onclick={() => spec.respond("session", true)} title="s">{spec.session}</button>
-          <button class="primary" bind:this={okEl} onclick={() => spec.respond("yes", true)} title="y, Enter">Yes</button>
+        <div class="answers">
+          {#each answers as a, i (a.value)}
+            <button
+              bind:this={answerEls[i]}
+              class:selected={i === sel}
+              title={a.title}
+              onclick={() => choose(i)}
+              onfocus={() => (sel = i)}>{a.label}</button
+            >
+          {/each}
         </div>
+        <div class="hint">↑/↓ choose · Enter: confirm · Esc: no</div>
       {/if}
     {:else}
     {#if spec.message}<div class="message">{spec.message}</div>{/if}
@@ -135,8 +197,44 @@
     justify-content: flex-end;
     gap: 8px;
   }
-  .buttons.approve {
-    flex-wrap: wrap;
+  .answers {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .answers button {
+    text-align: left;
+  }
+  .answers button.selected {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+  }
+  .hint {
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+  .dialog.approve {
+    width: min(820px, 94vw);
+    border-color: var(--warn);
+  }
+  .dialog.approve .title {
+    color: var(--warn);
+  }
+  .path {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--fg-muted);
+    word-break: break-all;
+  }
+  .diff {
+    max-height: 50vh;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .fail {
+    color: var(--warn);
   }
   .detail {
     margin: 0;
