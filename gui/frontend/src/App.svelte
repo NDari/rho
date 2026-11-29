@@ -207,6 +207,11 @@
       shownUI = null;
       uiQueue = uiQueue.slice(1);
       void Bridge.Respond(r.id, value, ok);
+      // Back to the message box, so the next message can be typed at once
+      // (after No, often a correction). Another prompt may come first.
+      void tick().then(() => {
+        if (!dialog && !picker) composer?.focus();
+      });
     };
     if (r.kind === "select") {
       picker = {

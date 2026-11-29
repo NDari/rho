@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -106,5 +107,35 @@ func TestApprovalCardShowsTheDiff(t *testing.T) {
 	m2.handleUIRequest(nextUIRequest(t, m2))
 	if view := ansi.Strip(strings.Join(m2.dialogView(), "\n")); !strings.Contains(view, "would fail: old_text not found") {
 		t.Errorf("card lacks the preview error:\n%s", view)
+	}
+}
+
+// TestApprovalCardFitsTheScreen checks that a tall card (a long diff)
+// leaves the screen no taller than the terminal, with the card and its
+// answers on it, above the status bar.
+func TestApprovalCardFitsTheScreen(t *testing.T) {
+	m, _ := newTestModel(t)
+	m.width, m.height = 100, 30
+	var lines []events.DiffLine
+	for i := range 200 {
+		lines = append(lines, events.DiffLine{Kind: events.LineAdded, Text: fmt.Sprintf("line %d", i)})
+	}
+	req := events.ApprovalRequest{
+		ID: "c1", Tool: "write", Class: events.ClassEditOutside, Path: "/elsewhere/a.go",
+		Display: &events.Display{Kind: "diff", Path: "/elsewhere/a.go", Diff: &events.Diff{Added: 200, Hunks: []events.Hunk{{NewStart: 1, Lines: lines}}}},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _, _ = UI{m: m}.Approve(ctx, req) }()
+	m.handleUIRequest(nextUIRequest(t, m))
+	screen := strings.Split(ansi.Strip(m.View().Content), "\n")
+	if len(screen) > m.height {
+		t.Fatalf("the screen has %d lines, more than the terminal's %d", len(screen), m.height)
+	}
+	text := strings.Join(screen, "\n")
+	for _, want := range []string{"Change a file outside the project?", "> No, and end the turn", "Yes", "enter: confirm"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("screen lacks %q:\n%s", want, text)
+		}
 	}
 }

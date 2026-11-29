@@ -27,7 +27,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import DiffView from "./DiffView.svelte";
 
   let { spec }: { spec: DialogSpec } = $props();
@@ -72,7 +72,8 @@
 
   function why() {
     asking = true;
-    void Promise.resolve().then(() => inputEl?.focus());
+    // The field exists only once the change is drawn.
+    void tick().then(() => inputEl?.focus());
   }
 
   function key(e: KeyboardEvent) {

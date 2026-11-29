@@ -545,7 +545,15 @@ func (m *Model) inputContentHeight() int { return m.input.Height() }
 
 // inputHeight counts the input box, its borders and the blank line above
 // and below it.
-func (m *Model) inputHeight() int { return m.inputContentHeight() + 4 }
+// inputHeight is the height of what sits between the transcript and the
+// status bar: the input box, or the dialog drawn in its place (an approval
+// card with a diff is much taller), with a blank line above and below.
+func (m *Model) inputHeight() int {
+	if m.dlg != nil {
+		return len(m.dialogView()) + 2
+	}
+	return m.inputContentHeight() + 4
+}
 
 func (m *Model) updateCompletion() {
 	val := m.input.Value()
