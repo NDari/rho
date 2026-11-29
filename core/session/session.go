@@ -73,6 +73,9 @@ type Entry struct {
 	// Display is presentation data for tool results (e.g. diffs), kept so
 	// frontends can redraw resumed sessions. Never sent to the model.
 	Display json.RawMessage `json:"display,omitempty"`
+	// Approval records how a tool call was allowed or declined
+	// (events.ApprovedUser and the others), on its tool result.
+	Approval string `json:"approval,omitempty"`
 }
 
 // inTree reports whether the entry is a node of the conversation tree.

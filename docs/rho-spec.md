@@ -158,6 +158,24 @@ Used in side conversations (§7.5): the read-only tools offered, plus the read-o
 - All tools accept absolute or cwd-relative paths.
 - On Windows, accept both `C:\x\y` and Git Bash style `/c/x/y`; normalize internally.
 
+### Approval
+
+Before a tool call runs, after the `before_tool_call` hooks (so on the arguments it will run with), the agent classes it and may ask the user (`core/agent/approval.go`; the design and its reasons are in [approval.md](approval.md)):
+
+| Class | Calls | `off` | `auto` (default) | `strict` |
+|---|---|---|---|---|
+| `read` | read-only tools: `read`, `grep`, `find`, `ls`, extension tools declaring `read_only` | run | run | ask |
+| `edit_inside` | `edit`, `write` inside the project root | run | run | ask |
+| `edit_outside` | `edit`, `write` outside it, after resolving `..` and symbolic links (a new file by its nearest existing parent) | run | ask | ask |
+| `bash` | every `bash` call; commands are never matched against patterns, since any command, even `go test`, can run code the model wrote | run | ask | ask |
+| `other` | extension tools not declaring `read_only`, unless in `approval.allow_tools` | run | ask | ask |
+
+- **Asking:** the agent emits `approval_request` (class, tool, command or path, arguments) and calls its `Approver` (the TUI and GUI set one), one prompt at a time, with no timeout. `approval_end` gives the decision. Answers: yes; yes for the session (the class, or for `other` the one tool, in memory only and cleared on `SetSession`, so never in the session file); no, which gives the model "Declined by the user" and ends the turn, skipping the response's remaining calls (a queued steering message still goes to the model); no with a reason, which gives the model the reason and goes on. A dismissed prompt counts as no. A steering message closes an open prompt: the call does not run and the message goes to the model. Cancelling the turn cancels the prompt.
+- **No one to ask:** with `Options.Approval` `allow` (headless and RPC by default) nothing asks; with `deny`, or with no `Approver`, a call that would ask gets "Declined: this call needs the user's approval, and no one can answer here." and the turn goes on.
+- **Record:** the tool result entry's `approval` field, also in `tool_end`: `policy` (the mode did not ask), `user`, `session`, `config` (`approval.allow_tools`), `declined` or `declined_headless`; empty when approval is off or set to allow.
+- **Config:** `approval.mode` and `approval.allow_tools`. A project config may raise the mode (`off` < `auto` < `strict`), never lower it (a warning says so), and may not set `allow_tools`.
+- **Prompts:** for now the TUI and GUI show a dialog with the question, the command, path or arguments, and the four answers (TUI keys `y`, `s`, `n`/Esc, `r`). A fuller card with diff previews for edits is planned (approval.md, step 2).
+
 ## 6. Providers
 
 ### Neutral message format
@@ -321,7 +339,7 @@ Built with Bubble Tea, Bubbles, Lip Gloss, Glamour (markdown) and Chroma (syntax
 
 **Export:** `/export [file]` (TUI and GUI) and `rho export [session file] [-o file]` save the conversation on the current path as one self-contained HTML page (default `rho-<session>.html` in the working directory): messages rendered from Markdown with goldmark, thinking and tool calls collapsed, edits as diffs, tool results cut at 20,000 characters, compaction summaries. Raw HTML in messages is escaped, so the page runs nothing a model wrote. It follows the system's light or dark scheme.
 
-In the TUI, `/config` lists the settings that can change while Rho runs (`default_model`, `reasoning_effort` for the current model, `theme`, `tui.show_thinking`, `tui.mouse_select`, `tui.side_by_side_width`, `compaction.auto`, `compaction.reserve`, `compaction.keep_recent`, `max_retries`, `bash.timeout`, `bash.max_timeout`). Up/Down select, Enter moves the selected setting to its next value; `/config KEY VALUE` sets any value. Changes apply at once and are saved to the global config by editing just that key (per-model settings in the model's entry under its provider), so comments are kept; the file is formatted as it is saved.
+In the TUI, `/config` lists the settings that can change while Rho runs (`default_model`, `reasoning_effort` for the current model, `theme`, `tui.show_thinking`, `tui.mouse_select`, `tui.side_by_side_width`, `compaction.auto`, `compaction.reserve`, `compaction.keep_recent`, `approval.mode`, `max_retries`, `bash.timeout`, `bash.max_timeout`). Up/Down select, Enter moves the selected setting to its next value; `/config KEY VALUE` sets any value. Changes apply at once and are saved to the global config by editing just that key (per-model settings in the model's entry under its provider), so comments are kept; the file is formatted as it is saved.
 
 ## 11. Headless mode
 
@@ -330,6 +348,7 @@ In the TUI, `/config` lists the settings that can change while Rho runs (`defaul
 - Exit status: 0 when the turn finished, 1 otherwise (error, cancel, blocked prompt, step limit), with the reason on stderr.
 - Ctrl-C (SIGINT), SIGTERM (sent by service managers, and on Windows when the console window is closed) and SIGHUP (a Unix terminal was closed) cancel the turn: the result is `cancelled` and what streamed stays in the session. In RPC mode they shut Rho down as `shutdown` does.
 - `--max-steps N` stops the turn with an error after N model responses, so a stuck run cannot loop forever. A final answer within the limit is a success.
+- Never asks for approval (§5): `--approval allow` (the default) runs every call; `--approval deny` declines each call the approval mode would ask about, with a result telling the model why, and the turn goes on. The same flag applies to RPC mode.
 - Works with `-c` / `-r`, `--model`, `--tools`, `--no-project-context`, `--system-file` and `--append-system-file`.
 - Used heavily for automated tests.
 - **RPC mode** (`rho --mode rpc`): another program drives Rho with JSON-RPC 2.0 on stdin and stdout, newline-delimited as for extensions (it reuses `core/ext/rpc`). Requests: `initialize`, `prompt`, `steer`, `follow_up`, `cancel`, `wait` (the turn result, as in `rho -p --json`), `session/info`, `session/messages`, `session/new`, `set_model`, `compact`, `shutdown`, and the `exit` notification. Every core event is sent as an `event` notification. Extensions' `ui/` requests are forwarded to the client; a client that cannot answer gets the headless defaults. The protocol is in [rpc.md](rpc.md); it is versioned (`protocol_version` 1) and is the stable way to embed Rho, while `core/app` is not promised to be.
@@ -379,7 +398,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
 ## 13. Security model
 
 - Parity with pi: **no sandbox**. Tools and extensions run with the user's permissions. Documented prominently; recommend containers/VMs for untrusted work.
-- No permission prompts in core; an extension can add them via `before_tool_call`.
+- **Approval** (§5): the TUI and GUI ask before `bash`, edits outside the project and extension tools that are not read-only (`approval.mode = auto`, the default). It is a pause before actions, not a security boundary; an allowed `bash` command can do anything. A project config can only make it stricter.
 - Project extensions require hash-based approval (§12.3).
 - **Project config is restricted:** `.rho/config.jsonc` may not add providers, change their settings (endpoints, API key sources), or set extension commands or `tools.enabled`, so a cloned repo can't redirect your API keys, run code without approval or turn tools back on. It may add models to configured providers and add to `tools.disabled`. Those keys are only honored from global config (or after the project is trusted).
 - **Untrusted checkouts:** project instruction files (`SYSTEM.md`, `AGENTS.md`, skills, prompts) load without approval, so a repository can steer the model. `--no-project-context` ignores all of them, and `--tools` limits what the model can do.

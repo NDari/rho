@@ -8,11 +8,13 @@ The short version: much of this already works through headless mode, `RHO_HOME`,
 
 In order of how much they matter for adoption:
 
-1. **Approval before commands or edits.** Rho never asks before running `bash` or writing files. Many users ask about this first. Not decided: whether Rho should have it, and if so whether in core or as a bundled, opt-in extension with a simple policy (for example, ask before `bash`, or before writes outside the project) that works in both the TUI and GUI. Today it exists only as the `guard.go` example. As an extension it would also need [prompts that show what is asked](#prompts-that-show-what-is-asked-to-discuss); [failing hooks block](#hooks-fail-closed-done) either way.
+1. **Approval before commands or edits.** **Core done** (spec §5, Approval; `approval.mode`, default `auto`), with a simple dialog in the TUI and GUI; the approval card with diff previews and RPC prompts remain ([approval.md](approval.md)). Before: Rho never asked before running `bash` or writing files. Many users ask about this first. Not decided: whether Rho should have it, and if so whether in core or as a bundled, opt-in extension with a simple policy (for example, ask before `bash`, or before writes outside the project) that works in both the TUI and GUI. Today it exists only as the `guard.go` example. As an extension it would also need [prompts that show what is asked](#prompts-that-show-what-is-asked-to-discuss); [failing hooks block](#hooks-fail-closed-done) either way.
 2. **Read-only search tools.** **Done:** built-in `grep`, `find` and `ls` (spec §5), offered in side conversations and whenever `bash` is not.
 3. **Native Anthropic provider.** **Done:** the Messages API provider (spec §6), with prompt caching and thinking.
 4. **File checkpoints and a changes view.** Item 1 in [feature-requests.md](feature-requests.md).
 5. **MCP.** A non-goal for core, but it is how most internal systems (docs, trackers, GitHub) get connected. A bridge written as an executable extension needs no core change.
+
+Sandboxing: approval ([approval.md](approval.md)) pauses before actions but cannot contain a model that tries to get around it; only a sandbox can. Today that is a container or VM (spec §13). Rho could confine its own tools with the system's mechanisms: Landlock or bubblewrap on Linux, Seatbelt (`sandbox-exec`) on macOS, a restricted token or AppContainer on Windows, as some other harnesses do. A large, platform-specific change; not decided.
 
 Smaller: an optional `powershell` tool so Windows works without Git Bash (as in pi), a note to the model after the third identical tool error in a row, a web fetch tool, and images in the TUI.
 
@@ -92,6 +94,8 @@ Hooks used to be advisory: a hook that failed, timed out or sent a bad reply was
 Separate, not decided: noticing that an extension you rely on is not loaded at all (turned off, project not approved, `--no-project-context`). It never fails, so failing closed does not cover it; something like `extensions.required` would.
 
 ### Approval: whether, and in core or as an extension (to discuss)
+
+A concrete proposal to decide on: [approval.md](approval.md).
 
 Not at all: without a sandbox, prompts suggest a safety they do not give (an allowed `bash` call can do almost anything), and the real answer is a container or VM (spec §13); prompts that come often get approved without reading; pi has none; the `guard.go` example already shows how to add one, and headless and RPC mode stay simpler. Against: it is what users ask about first, and its absence may stop some from trying Rho.
 

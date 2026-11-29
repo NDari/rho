@@ -59,9 +59,11 @@ type asyncResultMsg struct {
 
 // dialog is a modal prompt (confirm or text input).
 type dialog struct {
-	kind    string // "confirm" or "input"
+	kind    string // "confirm", "input" or "approve"
 	title   string
 	message string
+	// session is the label of the "yes for the session" answer (approve).
+	session string
 	input   textinput.Model
 	respond func(value string, ok bool) tea.Cmd
 }

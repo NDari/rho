@@ -88,6 +88,65 @@ type ToolEnd struct {
 	Result   provider.Block `json:"result"`
 	Display  *Display       `json:"display,omitempty"`
 	Duration time.Duration  `json:"duration_ns"`
+	// Approval says how the call was allowed or declined (see
+	// ApprovalEnd), or is empty when approval is off.
+	Approval string `json:"approval,omitempty"`
+}
+
+// Approval classes: what a tool call may do, which decides whether it
+// asks (docs/approval.md).
+const (
+	ClassRead        = "read"         // read-only tools
+	ClassEditInside  = "edit_inside"  // edit or write inside the project
+	ClassEditOutside = "edit_outside" // edit or write outside the project
+	ClassBash        = "bash"         // the built-in bash tool
+	ClassOther       = "other"        // extension tools that are not read-only
+)
+
+// Approval records: how a tool call was allowed or declined.
+const (
+	ApprovedPolicy   = "policy"            // the mode did not ask
+	ApprovedUser     = "user"              // the user said yes
+	ApprovedSession  = "session"           // allowed by an earlier "yes for the session"
+	ApprovedConfig   = "config"            // in approval.allow_tools
+	Declined         = "declined"          // the user said no
+	DeclinedHeadless = "declined_headless" // it would ask, and no one can answer
+)
+
+// ApprovalRequest is emitted when a tool call waits for the user's
+// approval; ApprovalEnd follows with the answer.
+type ApprovalRequest struct {
+	ID    string `json:"id"` // the tool call
+	Tool  string `json:"tool"`
+	Class string `json:"class"`
+	// Command is the bash command; Path is the resolved path of an edit,
+	// write or read.
+	Command string          `json:"command,omitempty"`
+	Path    string          `json:"path,omitempty"`
+	Args    json.RawMessage `json:"args,omitempty"`
+}
+
+// ApprovalEnd is emitted when an approval request is answered (or the
+// call was declined without asking).
+type ApprovalEnd struct {
+	ID       string `json:"id"`
+	Decision string `json:"decision"` // ApprovedUser, ApprovedSession, Declined or DeclinedHeadless
+	// Reason is what the user told the model when declining.
+	Reason string `json:"reason,omitempty"`
+}
+
+// Answers to an approval request.
+const (
+	AnswerYes     = "yes"     // run this call
+	AnswerSession = "session" // run it, and calls of its kind for the rest of the session
+	AnswerNo      = "no"      // do not run it, and end the turn
+	AnswerReason  = "reason"  // do not run it, tell the model why, and go on
+)
+
+// ApprovalAnswer is the user's answer to an ApprovalRequest.
+type ApprovalAnswer struct {
+	Answer string
+	Reason string // with AnswerReason
 }
 
 // Usage reports context and cost after each model response.
@@ -183,6 +242,8 @@ func (Queue) Type() string           { return "queue" }
 func (Status) Type() string          { return "status" }
 func (ModelChanged) Type() string    { return "model_changed" }
 func (SessionChanged) Type() string  { return "session_changed" }
+func (ApprovalRequest) Type() string { return "approval_request" }
+func (ApprovalEnd) Type() string     { return "approval_end" }
 
 // Marshal encodes an event as a JSON object with a "type" field.
 func Marshal(e Event) ([]byte, error) {
@@ -201,4 +262,43 @@ func Marshal(e Event) ([]byte, error) {
 		out = append(out, '}')
 	}
 	return out, nil
+}
+
+// Describe gives the text of an approval prompt: a question, the detail
+// to show (the command, path or arguments), and the label of the "yes
+// for the session" answer, which says what it covers.
+func (r ApprovalRequest) Describe() (title, detail, session string) {
+	switch r.Class {
+	case ClassBash:
+		return "Run this command?", r.Command, "Yes, and every command this session (any command at all)"
+	case ClassEditOutside:
+		return "Change a file outside the project?", r.Path, "Yes, and other changes outside the project this session"
+	case ClassEditInside:
+		return "Change this file?", r.Path, "Yes, and other changes inside the project this session"
+	case ClassRead:
+		detail = r.Path
+		if detail == "" {
+			detail = argsText(r.Args)
+		}
+		return "Allow " + r.Tool + "?", detail, "Yes, and other reads this session"
+	}
+	return "Run the extension tool " + r.Tool + "?", argsText(r.Args), "Yes, and " + r.Tool + " for the rest of this session"
+}
+
+// argsText shows tool arguments as indented JSON, cut to a few thousand
+// characters.
+func argsText(args json.RawMessage) string {
+	var v any
+	if json.Unmarshal(args, &v) != nil {
+		return string(args)
+	}
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return string(args)
+	}
+	const limit = 4000
+	if len(b) > limit {
+		return string(b[:limit]) + "\n..."
+	}
+	return string(b)
 }

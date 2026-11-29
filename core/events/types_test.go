@@ -38,6 +38,8 @@ func allEvents() []Event {
 		Status{Key: "k", Text: "v"},
 		ModelChanged{Model: "m2"},
 		SessionChanged{SessionID: "s", Path: "/p", Aside: true},
+		ApprovalRequest{ID: "c1", Tool: "bash", Class: ClassBash, Command: "ls", Args: json.RawMessage(`{"command":"ls"}`)},
+		ApprovalEnd{ID: "c1", Decision: Declined, Reason: "not now"},
 	}
 }
 
@@ -64,6 +66,8 @@ func TestEventTypesAreStableAndUnique(t *testing.T) {
 		"Status":          "status",
 		"ModelChanged":    "model_changed",
 		"SessionChanged":  "session_changed",
+		"ApprovalRequest": "approval_request",
+		"ApprovalEnd":     "approval_end",
 	}
 	snake := regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	seen := map[string]string{}

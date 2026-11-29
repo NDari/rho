@@ -73,6 +73,11 @@ var FileFields = []Field{
 		Description: "The default timeout of a bash command, in seconds."},
 	{Key: "bash.max_timeout", Label: "Longest bash timeout", Kind: "int", Section: "Tools",
 		Description: "The longest timeout the model may ask for, in seconds."},
+	{Key: "approval.mode", Label: "Approval", Kind: "choice", Section: "Tools", Choices: ApprovalModes,
+		Description: "When to ask before a tool call runs. auto asks before every bash command, edits outside the project and extension tools that are not read-only; strict also before reads and edits inside the project; off never asks. Not a sandbox: an allowed command can do anything you can."},
+	{Key: "approval.allow_tools", Label: "Tools that never ask", Kind: "list", Section: "Tools", GlobalOnly: true,
+		When:        &Condition{Key: "mode", Is: []any{ApprovalAuto, ApprovalStrict}, Why: "Approval is off, so no tool asks."},
+		Description: "Extension tools to run without asking, such as a search tool its author did not mark read-only."},
 	{Key: "bash.shell", Label: "Shell", Kind: "string", Section: "Tools", GlobalOnly: true,
 		Description: "The shell the bash tool runs, instead of the one found automatically (useful on Windows)."},
 

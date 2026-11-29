@@ -19,11 +19,12 @@
 
   interface UIRequest {
     id: number;
-    kind: "confirm" | "select" | "input";
+    kind: "confirm" | "select" | "input" | "approve";
     title: string;
     message?: string;
     placeholder?: string;
     options?: string[];
+    session?: string;
   }
 
   interface PickerSpec {
@@ -222,6 +223,7 @@
         title: r.title,
         message: r.message,
         placeholder: r.placeholder,
+        session: r.session,
         respond: (v, ok) => {
           dialog = null;
           answer(v, ok);

@@ -85,6 +85,8 @@ func Run(a *app.App, o Options) error {
 		}
 		defer checkForUpdate(o.Updates, shown, p.Send)()
 	}
+	// Tool calls that need approval ask here.
+	a.Agent.SetApprover(m.NewUI())
 	if a.Ext != nil {
 		// Extensions start once the UI runs, so approval prompts can show.
 		go a.StartExtensions(context.Background(), m.NewUI())

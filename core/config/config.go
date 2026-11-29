@@ -43,6 +43,7 @@ type Config struct {
 	Compaction Compaction `json:"compaction"`
 	Extensions Extensions `json:"extensions"`
 	Tools      Tools      `json:"tools"`
+	Approval   Approval   `json:"approval"`
 	// MaxRetries is the number of retries for transient provider errors.
 	MaxRetries int `json:"max_retries"`
 	// UpdateCheck lets Rho look for new releases once a day (default true).
@@ -257,6 +258,29 @@ type Tools struct {
 	Disabled []string `json:"disabled"`
 }
 
+// Approval says when Rho asks before a tool call runs (docs/approval.md).
+type Approval struct {
+	// Mode is ApprovalOff, ApprovalAuto (the default) or ApprovalStrict.
+	Mode string `json:"mode"`
+	// AllowTools names extension tools that never ask. Only the global
+	// config may set it.
+	AllowTools []string `json:"allow_tools"`
+}
+
+// Approval modes, from the least strict.
+const (
+	// ApprovalOff never asks.
+	ApprovalOff = "off"
+	// ApprovalAuto asks before bash, edits outside the project and
+	// extension tools that are not read-only.
+	ApprovalAuto = "auto"
+	// ApprovalStrict also asks before reads and edits inside the project.
+	ApprovalStrict = "strict"
+)
+
+// ApprovalModes are the approval modes, from the least strict.
+var ApprovalModes = []string{ApprovalOff, ApprovalAuto, ApprovalStrict}
+
 // Defaults returns the built-in configuration.
 func Defaults() Config {
 	return Config{
@@ -290,6 +314,7 @@ func Defaults() Config {
 		TUI:        TUI{SideBySideWidth: 160},
 		Compaction: Compaction{Reserve: 16000, KeepRecent: 20000},
 		Extensions: Extensions{Timeout: 30},
+		Approval:   Approval{Mode: ApprovalAuto},
 		MaxRetries: 3,
 	}
 }
@@ -423,7 +448,7 @@ func load(p Paths, read func(string) ([]byte, error)) (Config, []string, error) 
 // repository can't redirect API keys, run commands or turn tools back on.
 // A project may add models to a configured provider, but not change the
 // provider itself.
-var restrictedProjectKeys = []string{"bash.shell", "tools.enabled"}
+var restrictedProjectKeys = []string{"bash.shell", "tools.enabled", "approval.allow_tools"}
 
 func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]string) error {
 	var file Config
@@ -558,6 +583,18 @@ func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]
 	if defined("tools", "disabled") {
 		cfg.Tools.Disabled = append(cfg.Tools.Disabled, file.Tools.Disabled...)
 	}
+	if defined("approval", "mode") {
+		// A project may make approval stricter, never looser.
+		cur, next := slices.Index(ApprovalModes, cfg.Approval.Mode), slices.Index(ApprovalModes, file.Approval.Mode)
+		if project && next >= 0 && next < cur {
+			*warnings = append(*warnings, fmt.Sprintf("%s: approval.mode %q is less strict than %q; a project config can only make approval stricter, so it is ignored", path, file.Approval.Mode, cfg.Approval.Mode))
+		} else {
+			cfg.Approval.Mode = file.Approval.Mode
+		}
+	}
+	if defined("approval", "allow_tools") {
+		cfg.Approval.AllowTools = file.Approval.AllowTools
+	}
 	return nil
 }
 
@@ -650,6 +687,9 @@ func (c Config) Validate() error {
 			errs = append(errs, fmt.Errorf("model %q: unknown provider %q", m.ID, m.Provider))
 		}
 		errs = append(errs, checkToolOptions("model "+strconv.Quote(m.ID), m.ToolFormat, m.SystemPromptIn, m.DecodeEntities)...)
+	}
+	if !slices.Contains(ApprovalModes, c.Approval.Mode) {
+		errs = append(errs, fmt.Errorf("approval.mode must be one of %s, not %q", strings.Join(ApprovalModes, ", "), c.Approval.Mode))
 	}
 	for name, p := range c.Providers {
 		if !slices.Contains([]string{ProviderOpenAICompat, ProviderOpenAIResponses, ProviderAnthropic}, p.Type) {

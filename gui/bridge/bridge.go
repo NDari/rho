@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -349,7 +350,12 @@ func (b *Bridge) State() State {
 // extensions.
 func (b *Bridge) Ready() {
 	a := b.core()
-	if a == nil || b.started.Swap(a) == a {
+	if a == nil {
+		return
+	}
+	// Tool calls that need approval ask in the window.
+	a.Agent.SetApprover(extUI{b})
+	if b.started.Swap(a) == a {
 		return
 	}
 	if a.Ext != nil {
@@ -750,12 +756,15 @@ func (b *Bridge) HomeDir() string {
 // sent back with Respond.
 type UIRequest struct {
 	ID int64 `json:"id"`
-	// Kind is "confirm", "select" or "input".
+	// Kind is "confirm", "select", "input" or "approve" (a tool call
+	// waiting for approval; Message is the command, path or arguments).
 	Kind        string   `json:"kind"`
 	Title       string   `json:"title"`
 	Message     string   `json:"message,omitempty"`
 	Placeholder string   `json:"placeholder,omitempty"`
 	Options     []string `json:"options,omitempty"`
+	// Session is the label of the "yes for the session" answer (approve).
+	Session string `json:"session,omitempty"`
 }
 
 // UIClose tells the frontend that nobody waits for the answer to the
@@ -835,6 +844,21 @@ var _ ext.UI = extUI{}
 func (u extUI) Confirm(ctx context.Context, title, message string) (bool, error) {
 	rep, err := u.b.ask(ctx, UIRequest{Kind: "confirm", Title: title, Message: message})
 	return rep.ok, err
+}
+
+// Approve asks whether a tool call may run (agent.Approver). The answer is
+// events.AnswerYes, AnswerSession or AnswerNo, or AnswerReason and the
+// reason after a colon.
+func (u extUI) Approve(ctx context.Context, req events.ApprovalRequest) (events.ApprovalAnswer, error) {
+	title, detail, session := req.Describe()
+	rep, err := u.b.ask(ctx, UIRequest{Kind: "approve", Title: title, Message: detail, Session: session})
+	if err != nil || !rep.ok {
+		return events.ApprovalAnswer{Answer: events.AnswerNo}, err
+	}
+	if reason, ok := strings.CutPrefix(rep.value, events.AnswerReason+":"); ok {
+		return events.ApprovalAnswer{Answer: events.AnswerReason, Reason: reason}, nil
+	}
+	return events.ApprovalAnswer{Answer: rep.value}, nil
 }
 
 func (u extUI) Select(ctx context.Context, title string, options []string) (string, error) {

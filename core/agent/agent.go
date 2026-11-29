@@ -80,6 +80,10 @@ type Options struct {
 	// error; it doubles per attempt up to 15 times its value. 0 means 2s.
 	// Tests set it low.
 	RetryDelay time.Duration
+	// Approval is ApprovalAsk (ask the Approver, see SetApprover),
+	// ApprovalAllow or ApprovalDeny: what happens to a tool call that the
+	// configured approval mode asks about.
+	Approval string
 }
 
 // TurnStats describes the current or last turn.
@@ -159,6 +163,17 @@ type Agent struct {
 	idleGen   uint64
 	idleRun   bool
 	closed    bool
+
+	// Approval (approval.go): the policy from Options.Approval, who asks,
+	// one prompt at a time, the open prompt's cancel (a steering message
+	// answers it), the session's "yes for the session" grants (in memory
+	// only), and whether the user declined a call and ended the turn.
+	approvalPolicy string
+	approver       Approver
+	approveMu      sync.Mutex
+	cancelApproval context.CancelCauseFunc
+	grants         map[string]bool
+	declined       bool
 }
 
 // New creates an agent.
@@ -178,6 +193,8 @@ func New(o Options) *Agent {
 		appendFiles: o.AppendSystemFiles,
 		maxSteps:    o.MaxSteps,
 		retryDelay:  o.RetryDelay,
+
+		approvalPolicy: o.Approval,
 	}
 	if a.retryDelay <= 0 {
 		a.retryDelay = 2 * time.Second
@@ -308,6 +325,7 @@ func (a *Agent) SetSession(s *session.Session) error {
 	old := a.sess
 	a.sess = s
 	a.prompts = nil
+	a.grants = nil // grants are for one session
 	a.mu.Unlock()
 	if old != nil && old != s {
 		_ = old.Close()
@@ -422,6 +440,7 @@ func (a *Agent) start() (context.Context, error) {
 	a.done = make(chan struct{})
 	a.lastErr = nil
 	a.turn = TurnStats{}
+	a.declined = false
 	return ctx, nil
 }
 
@@ -464,6 +483,10 @@ func (a *Agent) Steer(text string) error {
 		return errors.New("the agent is idle")
 	}
 	a.steering = append(a.steering, text)
+	if a.cancelApproval != nil {
+		// The message answers the open approval prompt.
+		a.cancelApproval(errSteered)
+	}
 	a.mu.Unlock()
 	a.emitQueue()
 	return nil
@@ -742,6 +765,18 @@ func (a *Agent) loop(ctx context.Context) error {
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if a.takeDeclined() {
+			// The user said no and ended the turn, unless they also sent a
+			// message, which goes to the model.
+			steer := a.popSteering()
+			if len(steer) == 0 {
+				return nil
+			}
+			if _, err := a.appendUserTexts(ctx, steer); err != nil {
+				return err
+			}
+			continue
 		}
 		if steer := a.popSteering(); len(steer) > 0 {
 			if _, err := a.appendUserTexts(ctx, steer); err != nil {
@@ -1117,12 +1152,14 @@ func (a *Agent) runTools(ctx context.Context, calls []provider.Block, offered []
 				runs[k].res = tools.Result{Content: []provider.Block{provider.Text("Cancelled by " + events.CancelledBy(ctx) + ".")}, IsError: true}
 			case a.hasSteering():
 				runs[k].res = tools.Result{Content: []provider.Block{provider.Text("Skipped: the user interrupted with a new message.")}, IsError: true}
+			case a.declinedTurn():
+				runs[k].res = tools.Result{Content: []provider.Block{provider.Text("Skipped: the user declined an earlier call and ended the turn.")}, IsError: true}
 			default:
 				wg.Add(1)
 				go func(r *toolRun, call provider.Block) {
 					defer wg.Done()
 					start := time.Now()
-					r.res, r.args = a.execute(ctx, byName, call, env, cv.Aside)
+					r.res, r.args, r.approval = a.execute(ctx, byName, call, env, cv.Aside)
 					r.dur = time.Since(start)
 					a.finishTool(hooks, call, *r)
 				}(&runs[k], call)
@@ -1140,6 +1177,7 @@ func (a *Agent) runTools(ctx context.Context, calls []provider.Block, offered []
 			if r.res.Display != nil {
 				entry.Display, _ = json.Marshal(r.res.Display)
 			}
+			entry.Approval = r.approval
 			e, err := a.Session().Append(entry)
 			if err != nil {
 				return fmt.Errorf("save session: %w", err)
@@ -1222,6 +1260,8 @@ type toolRun struct {
 	res  tools.Result
 	args json.RawMessage
 	dur  time.Duration
+	// approval records how the call was allowed or declined.
+	approval string
 }
 
 // concurrent reports whether a call may run alongside others.
@@ -1236,22 +1276,23 @@ func (a *Agent) finishTool(hooks Hooks, call provider.Block, r toolRun) {
 		hooks.ToolEnd(call.Name, r.args, r.res)
 	}
 	block := provider.Block{Type: provider.BlockToolResult, CallID: call.ID, Content: r.res.Content, IsError: r.res.IsError}
-	a.emit(events.ToolEnd{ID: call.ID, Name: call.Name, Result: block, Display: r.res.Display, Duration: r.dur})
+	a.emit(events.ToolEnd{ID: call.ID, Name: call.Name, Result: block, Display: r.res.Display, Duration: r.dur, Approval: r.approval})
 }
 
-// execute runs one tool call and returns its result and the arguments it
-// ran with (a before_tool_call hook may have rewritten them).
-func (a *Agent) execute(ctx context.Context, byName map[string]tools.Tool, call provider.Block, env *tools.Env, aside bool) (tools.Result, json.RawMessage) {
+// execute runs one tool call and returns its result, the arguments it
+// ran with (a before_tool_call hook may have rewritten them) and how it
+// was approved (see approve).
+func (a *Agent) execute(ctx context.Context, byName map[string]tools.Tool, call provider.Block, env *tools.Env, aside bool) (tools.Result, json.RawMessage, string) {
 	args := call.Args
 	if call.ArgsError != "" {
-		return tools.Result{Content: []provider.Block{provider.Text(call.ArgsError)}, IsError: true}, args
+		return tools.Result{Content: []provider.Block{provider.Text(call.ArgsError)}, IsError: true}, args, ""
 	}
 	t, ok := byName[call.Name]
 	if !ok {
 		if aside {
-			return tools.Result{Content: []provider.Block{provider.Text(fmt.Sprintf("Tool %q is not available in a side conversation (read-only).", call.Name))}, IsError: true}, args
+			return tools.Result{Content: []provider.Block{provider.Text(fmt.Sprintf("Tool %q is not available in a side conversation (read-only).", call.Name))}, IsError: true}, args, ""
 		}
-		return tools.Result{Content: []provider.Block{provider.Text(fmt.Sprintf("Unknown tool %q.", call.Name))}, IsError: true}, args
+		return tools.Result{Content: []provider.Block{provider.Text(fmt.Sprintf("Unknown tool %q.", call.Name))}, IsError: true}, args, ""
 	}
 	hooks := a.getHooks()
 	var reason string
@@ -1265,16 +1306,22 @@ func (a *Agent) execute(ctx context.Context, byName map[string]tools.Tool, call 
 	// The turn may have been cancelled while a hook waited (an extension
 	// asking the user); a cancelled call must not run.
 	if ctx.Err() != nil {
-		return tools.Result{Content: []provider.Block{provider.Text("Cancelled by " + events.CancelledBy(ctx) + ".")}, IsError: true}, args
+		return tools.Result{Content: []provider.Block{provider.Text("Cancelled by " + events.CancelledBy(ctx) + ".")}, IsError: true}, args, ""
 	}
 	if reason != "" {
-		return tools.Result{Content: []provider.Block{provider.Text("Blocked: " + reason)}, IsError: true}, args
+		return tools.Result{Content: []provider.Block{provider.Text("Blocked: " + reason)}, IsError: true}, args, ""
+	}
+	// Approval comes after the hooks, so it sees the arguments the call
+	// will run with.
+	ap := a.approve(ctx, t, call, args)
+	if ap.declined != nil {
+		return *ap.declined, args, ap.record
 	}
 	res := a.runTool(ctx, t, env, call, args)
 	if hooks != nil {
 		res = hooks.AfterToolCall(ctx, call.Name, args, res)
 	}
-	return res, args
+	return res, args, ap.record
 }
 
 // runTool executes t. A panic in the tool is turned into an error result

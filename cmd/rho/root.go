@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/NDari/rho/core/agent"
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/ext/yaegihost"
 	"github.com/NDari/rho/headless"
@@ -40,6 +41,7 @@ type rootFlags struct {
 	appendS  []string
 	maxSteps int
 	mode     string
+	approval string
 }
 
 func newRootCmd() *cobra.Command {
@@ -72,6 +74,7 @@ func newRootCmd() *cobra.Command {
 	fl.StringArrayVar(&f.appendS, "append-system-file", nil, "append this file to the system prompt (repeatable)")
 	fl.IntVar(&f.maxSteps, "max-steps", 0, "with -p or --mode rpc, stop a turn with an error after this many model responses (0: no limit)")
 	fl.StringVar(&f.mode, "mode", "", `"rpc": let another program drive Rho with JSON-RPC on stdin and stdout (see docs/rpc.md)`)
+	fl.StringVar(&f.approval, "approval", agent.ApprovalAllow, `with -p or --mode rpc, what happens to tool calls that approval.mode would ask about: "allow" runs them, "deny" declines them`)
 	fl.StringVar(&toolList, "tools", "", "comma-separated built-in tools to offer, replacing tools.enabled (e.g. read,grep,find,ls)")
 	cmd.AddCommand(&cobra.Command{
 		Use:    "ext-host <path>",
@@ -88,6 +91,9 @@ func newRootCmd() *cobra.Command {
 
 func run(cmd *cobra.Command, f rootFlags, args []string) error {
 	text := strings.Join(args, " ")
+	if f.approval != agent.ApprovalAllow && f.approval != agent.ApprovalDeny {
+		return fmt.Errorf("--approval must be allow or deny, not %q", f.approval)
+	}
 	switch f.mode {
 	case "":
 	case "rpc":
@@ -106,6 +112,9 @@ func run(cmd *cobra.Command, f rootFlags, args []string) error {
 	}
 	if f.maxSteps < 0 {
 		return errors.New("--max-steps must not be negative")
+	}
+	if cmd.Flags().Changed("approval") && !f.print {
+		return errors.New("--approval requires -p or --mode rpc; the TUI asks")
 	}
 	if f.print {
 		return runPrint(cmd, f, text)
@@ -127,6 +136,7 @@ func runRPC(cmd *cobra.Command, f rootFlags) error {
 		SystemFile:        f.system,
 		AppendSystemFiles: f.appendS,
 		MaxSteps:          f.maxSteps,
+		Approval:          f.approval,
 	}, cmd.InOrStdin(), cmd.OutOrStdout())
 }
 
@@ -161,6 +171,7 @@ func runPrint(cmd *cobra.Command, f rootFlags, text string) error {
 		SystemFile:        f.system,
 		AppendSystemFiles: f.appendS,
 		MaxSteps:          f.maxSteps,
+		Approval:          f.approval,
 	})
 	if err != nil {
 		return err

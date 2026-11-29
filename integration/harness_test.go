@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NDari/rho/core/agent"
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/provider/replay"
@@ -58,6 +59,8 @@ func newEnv(t *testing.T, replies ...replay.Reply) *env {
 		},
 	},
 	"compaction": {"reserve": 1000, "keep_recent": 40},
+	// Tests that run the TUI have no one to answer approval prompts.
+	"approval": {"mode": "off"},
 }
 `, e.srv.URL+"/v1")
 	e.write(filepath.Join(e.home, "config.jsonc"), cfg)
@@ -117,6 +120,8 @@ func (e *env) run(prompt string, o runOpts) run {
 	a, err := app.New(app.Options{
 		Cwd: e.cwd, Continue: o.cont, NoExtensions: !o.extensions,
 		Sink: headless.Sink(hopts), RetryDelay: time.Millisecond, Version: "test",
+		// As rho -p does without --approval.
+		Approval: agent.ApprovalAllow,
 	})
 	if err != nil {
 		e.t.Fatalf("app.New: %v", err)

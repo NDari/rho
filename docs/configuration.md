@@ -82,6 +82,11 @@ Rho asks GitHub for the latest release at most once a day, when the TUI or the G
 		"enabled":  ["read", "write", "edit", "bash"], // built-in tools to offer (this is the default)
 		"disabled": [],                                // tools never to offer, built-in or from extensions
 	},
+
+	"approval": {
+		"mode":        "auto", // when to ask before a tool call runs: off, auto or strict; see Approval
+		"allow_tools": [],     // extension tools that never ask
+	},
 }
 ```
 
@@ -104,6 +109,26 @@ For example, to also offer the search tools in normal sessions:
 	},
 }
 ```
+
+## Approval
+
+Rho asks before tool calls that may change things, depending on `approval.mode`:
+
+| Calls | `off` | `auto` (default) | `strict` |
+|---|---|---|---|
+| reads: `read`, `grep`, `find`, `ls`, extension tools marked read-only | run | run | ask |
+| `edit` and `write` inside the project | run | run | ask |
+| `edit` and `write` outside the project (symbolic links are followed) | run | ask | ask |
+| every `bash` command | run | ask | ask |
+| other extension tools | run | ask | ask |
+
+The prompt shows the command, path or arguments. Answers: **yes**; **yes for the session**, which covers calls of the same kind until you start, resume or fork a session (for `bash` that is every command); **no**, which does not run the call and ends the turn; and **no, and say why**, which tells the model your reason and lets it go on. A message you send while a prompt is open answers it with no and goes to the model.
+
+- **Approval is not a sandbox.** An allowed command can do anything you can, and even a harmless-looking `go test` runs code the model just wrote. For untrusted work, run Rho in a container or VM.
+- Rho cannot see what an extension tool does, so it goes by the tool's own read-only flag. `approval.allow_tools` lists extension tools to run without asking.
+- A project's `.rho/config.jsonc` can make `approval.mode` stricter, never looser, and cannot set `approval.allow_tools`.
+- `rho -p` and RPC mode never ask: by default they run every call, as before; `--approval deny` declines the calls that would ask, and the model is told why.
+- Each tool result in the session records how it was allowed or declined.
 
 ## Providers
 

@@ -230,3 +230,17 @@ func TestSetExtensionDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalSettingRejectsUnknownModes(t *testing.T) {
+	s, ok := LookupSetting("approval.mode")
+	if !ok {
+		t.Fatal("approval.mode is not a setting")
+	}
+	if _, err := s.Apply(Defaults(), "", "sometimes"); err == nil {
+		t.Error("approval.mode accepted an unknown mode")
+	}
+	c, err := s.Apply(Defaults(), "", "strict")
+	if err != nil || c.Approval.Mode != ApprovalStrict {
+		t.Errorf("Apply(strict) = %+v, %v", c.Approval, err)
+	}
+}

@@ -2,7 +2,7 @@
 
 `rho --mode rpc` lets another program drive Rho: a chat bot, a web backend, an editor plugin or a test harness, in any language. The program starts `rho --mode rpc` as a child process and talks to it with JSON-RPC 2.0, one JSON object per line, on Rho's stdin and stdout. It sends commands as requests and receives every event as a notification. Stderr is free text (warnings, errors) and is not part of the protocol.
 
-The usual flags apply: `-m`, `-c`, `--session`, `--tools`, `--no-extensions`, `--no-project-context`, `--system-file`, `--append-system-file` and `--max-steps`. Rho runs in the directory it was started in.
+The usual flags apply: `-m`, `-c`, `--session`, `--tools`, `--no-extensions`, `--no-project-context`, `--system-file`, `--append-system-file`, `--max-steps` and `--approval`. RPC mode never asks for tool call approval: by default every call runs, and with `--approval deny` the calls the approval mode would ask about are declined (see Approval in [configuration.md](configuration.md#approval)). Rho runs in the directory it was started in.
 
 ```bash
 rho --mode rpc --tools read --no-project-context
@@ -69,7 +69,7 @@ When Rho stops waiting for the answer to a `ui/` request, it sends `ui/closed` w
 - Ignore a `ui/closed` whose `id` you do not know: your answer and the close can cross, so a prompt you just answered may still be closed.
 - When the connection closes (Rho shut down or exited), close all open prompts; a `ui/closed` may not be sent then.
 
-Event types are those of the core event stream: `turn_start`, `turn_end` (`reason`: `done`, `cancelled`, `blocked` or `error`; `cancelled_by` says who cancelled: `the user`, `the RPC client`, `extension NAME` or `Rho (shutting down)`; `duration_ns` is how long the turn took; `unanswered` holds the prompt text when the turn ended before anything was saved after it, in which case the conversation was moved back to before the prompt and the next `prompt` replaces it), `message_start`, `text_delta`, `thinking_delta`, `tool_call_delta`, `message_end` (the saved message), `tool_start`, `tool_output`, `tool_end`, `usage`, `notice`, `error`, `retry`, `compaction_start`, `compaction_end`, `model_changed`, `session_changed`, `status` and `queue`. New types may be added; ignore the ones you do not know.
+Event types are those of the core event stream: `turn_start`, `turn_end` (`reason`: `done`, `cancelled`, `blocked` or `error`; `cancelled_by` says who cancelled: `the user`, `the RPC client`, `extension NAME` or `Rho (shutting down)`; `duration_ns` is how long the turn took; `unanswered` holds the prompt text when the turn ended before anything was saved after it, in which case the conversation was moved back to before the prompt and the next `prompt` replaces it), `message_start`, `text_delta`, `thinking_delta`, `tool_call_delta`, `message_end` (the saved message), `tool_start`, `tool_output`, `tool_end` (with `approval`, how the call was allowed or declined, when approval is on), `approval_end` (a call declined without asking), `usage`, `notice`, `error`, `retry`, `compaction_start`, `compaction_end`, `model_changed`, `session_changed`, `status` and `queue`. New types may be added; ignore the ones you do not know.
 
 ## Embedding in Go
 

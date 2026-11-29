@@ -380,3 +380,46 @@ func TestProviderCacheSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalConfig(t *testing.T) {
+	tests := []struct {
+		name, global, project string
+		mode                  string
+		allow                 []string
+		warn, err             string
+	}{
+		{name: "default", mode: ApprovalAuto},
+		{name: "global sets it", global: `{"approval": {"mode": "off", "allow_tools": ["deploy"]}}`, mode: ApprovalOff, allow: []string{"deploy"}},
+		{name: "project may make it stricter", global: `{"approval": {"mode": "off"}}`, project: `{"approval": {"mode": "strict"}}`, mode: ApprovalStrict},
+		{name: "project may not loosen it", project: `{"approval": {"mode": "off"}}`, mode: ApprovalAuto, warn: "can only make approval stricter"},
+		{name: "project may not allow tools", global: `{"approval": {"allow_tools": ["a"]}}`, project: `{"approval": {"allow_tools": ["deploy"]}}`, mode: ApprovalAuto, allow: []string{"a"}, warn: "can only be set in the global config"},
+		{name: "unknown mode", global: `{"approval": {"mode": "sometimes"}}`, err: "approval.mode must be one of"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home, proj := t.TempDir(), t.TempDir()
+			if tt.global != "" {
+				write(t, filepath.Join(home, FileName), tt.global)
+			}
+			if tt.project != "" {
+				write(t, filepath.Join(proj, ".rho", FileName), tt.project)
+			}
+			cfg, warnings, err := Load(Paths{Home: home, Cwd: proj, ProjectRoot: proj, ProjectDir: filepath.Join(proj, ".rho")})
+			if tt.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.err) {
+					t.Fatalf("err = %v, want %q", err, tt.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Approval.Mode != tt.mode || strings.Join(cfg.Approval.AllowTools, ",") != strings.Join(tt.allow, ",") {
+				t.Errorf("approval = %+v, want mode %q, allow %q", cfg.Approval, tt.mode, tt.allow)
+			}
+			if got := strings.Join(warnings, "\n"); (tt.warn == "") != (got == "") || !strings.Contains(got, tt.warn) {
+				t.Errorf("warnings = %q, want %q", got, tt.warn)
+			}
+		})
+	}
+}

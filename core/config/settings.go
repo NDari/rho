@@ -36,8 +36,10 @@ type Setting struct {
 	// key so the built-in behavior applies.
 	Optional bool
 	Choices  []string
-	get      func(c Config, model string) string
-	set      func(c *Config, model, v string)
+	// Only rejects values outside Choices.
+	Only bool
+	get  func(c Config, model string) string
+	set  func(c *Config, model, v string)
 }
 
 // Settings lists the changeable settings. default_model and the theme
@@ -63,6 +65,10 @@ var Settings = []Setting{
 	{Key: "theme_light", Description: "theme for theme = system when the system is light",
 		get: func(c Config, _ string) string { return c.ThemeLight },
 		set: func(c *Config, _, v string) { c.ThemeLight = v }},
+	{Key: "approval.mode", Description: "when to ask before a tool call runs (auto: bash, edits outside the project, extension tools)",
+		Choices: ApprovalModes, Only: true,
+		get: func(c Config, _ string) string { return c.Approval.Mode },
+		set: func(c *Config, _, v string) { c.Approval.Mode = v }},
 	boolSetting("tui.show_thinking", "show thinking expanded (ctrl+t toggles)",
 		func(c *Config) bool { return c.TUI.ShowThinking }, func(c *Config, b bool) { c.TUI.ShowThinking = b }),
 	boolSetting("tui.mouse_select", "drag to select text and copy it (off: the terminal's own selection)",
@@ -158,6 +164,9 @@ func (s Setting) Apply(c Config, model, value string) (Config, error) {
 		if value == "" {
 			return c, fmt.Errorf("%s must not be empty", s.Key)
 		}
+	}
+	if s.Only && !slices.Contains(s.Choices, value) {
+		return c, fmt.Errorf("%s must be one of %s, not %q", s.Key, strings.Join(s.Choices, ", "), value)
 	}
 	if s.Key == "default_model" {
 		if _, err := c.ResolveModel(value); err != nil {

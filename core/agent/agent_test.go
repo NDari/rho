@@ -65,6 +65,8 @@ func newTestAgent(t *testing.T, fp *fake.Provider) (*Agent, *recorder, string) {
 		Model:     model,
 		Tools:     tools.Builtins(),
 		Sink:      rec.sink,
+		// Approval has its own tests (approval_test.go).
+		Approval: ApprovalAllow,
 	})
 	return a, rec, dir
 }

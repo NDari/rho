@@ -16,10 +16,11 @@ import (
 
 // uiRequestMsg asks the TUI to show a prompt on behalf of an extension.
 type uiRequestMsg struct {
-	kind    string // confirm, select, input, notify, status, or close
+	kind    string // confirm, select, input, approve, notify, status, or close
 	id      int64
 	title   string
 	message string // for close, why the prompt was closed
+	session string // for approve, the "yes for the session" label
 	options []string
 	key     string
 	reply   chan uiReply
@@ -57,6 +58,39 @@ func (m *Model) openInput(title, placeholder, initial string, done func(string) 
 func (m *Model) handleDialogKey(msg tea.KeyPressMsg) tea.Cmd {
 	d := m.dlg
 	switch d.kind {
+	case "approve":
+		switch strings.ToLower(msg.String()) {
+		case "y", "enter":
+			m.dlg = nil
+			return d.respond(events.AnswerYes, true)
+		case "s":
+			m.dlg = nil
+			return d.respond(events.AnswerSession, true)
+		case "n", "esc", "ctrl+c":
+			m.dlg = nil
+			return d.respond(events.AnswerNo, true)
+		case "r":
+			// Ask for the reason in place of the prompt, so closing the
+			// prompt also closes this.
+			ti := textinput.New()
+			ti.Placeholder = "why not (sent to the model)"
+			ti.Focus()
+			ti.SetWidth(max(10, m.width-6))
+			next := &dialog{kind: "input", title: "No, because", input: ti, respond: func(v string, ok bool) tea.Cmd {
+				if !ok {
+					return d.respond(events.AnswerNo, true)
+				}
+				return d.respond(events.AnswerReason+":"+v, true)
+			}}
+			for id, p := range m.prompts {
+				if p.dlg == d {
+					p.dlg = next
+					m.prompts[id] = p
+				}
+			}
+			m.dlg = next
+		}
+		return nil
 	case "confirm":
 		switch strings.ToLower(msg.String()) {
 		case "y", "enter":
@@ -94,6 +128,8 @@ func (m *Model) dialogView() []string {
 	switch d.kind {
 	case "confirm":
 		body = append(body, m.st.muted.Render("y / enter: yes · n / esc: no"))
+	case "approve":
+		body = append(body, m.st.muted.Render("y / enter: yes · s: "+d.session+" · n / esc: no, and end the turn · r: no, and say why"))
 	default:
 		body = append(body, d.input.View(), m.st.muted.Render("enter: ok · esc: cancel"))
 	}
@@ -135,6 +171,9 @@ func (m *Model) handleUIRequest(r uiRequestMsg) {
 		return
 	case "confirm":
 		m.dlg = &dialog{kind: "confirm", title: r.title, message: r.message, respond: func(v string, ok bool) tea.Cmd { send(v, ok); return nil }}
+		m.prompts[r.id] = openPrompt{title: r.title, dlg: m.dlg}
+	case "approve":
+		m.dlg = &dialog{kind: "approve", title: r.title, message: r.message, session: r.session, respond: func(v string, ok bool) tea.Cmd { send(v, ok); return nil }}
 		m.prompts[r.id] = openPrompt{title: r.title, dlg: m.dlg}
 	case "input":
 		ti := textinput.New()
@@ -232,6 +271,19 @@ var ErrDismissed = errors.New("dismissed by the user")
 func (u UI) Confirm(ctx context.Context, title, message string) (bool, error) {
 	rep, err := u.ask(ctx, uiRequestMsg{kind: "confirm", title: title, message: message})
 	return rep.ok, err
+}
+
+// Approve asks whether a tool call may run (agent.Approver).
+func (u UI) Approve(ctx context.Context, req events.ApprovalRequest) (events.ApprovalAnswer, error) {
+	title, detail, session := req.Describe()
+	rep, err := u.ask(ctx, uiRequestMsg{kind: "approve", title: title, message: detail, session: session})
+	if err != nil {
+		return events.ApprovalAnswer{Answer: events.AnswerNo}, err
+	}
+	if reason, ok := strings.CutPrefix(rep.value, events.AnswerReason+":"); ok {
+		return events.ApprovalAnswer{Answer: events.AnswerReason, Reason: reason}, nil
+	}
+	return events.ApprovalAnswer{Answer: rep.value}, nil
 }
 
 // Select asks the user to pick one option.

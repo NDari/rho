@@ -51,6 +51,10 @@ type Options struct {
 	// RetryDelay is the first wait before retrying a transient provider
 	// error (see agent.Options); 0 means the default. Tests set it low.
 	RetryDelay time.Duration
+	// Approval is the agent's approval policy (agent.ApprovalAsk, the
+	// default, for frontends that set an Approver; agent.ApprovalAllow or
+	// agent.ApprovalDeny for headless and RPC mode).
+	Approval string
 }
 
 // App holds the assembled core.
@@ -145,6 +149,7 @@ func New(o Options) (*App, error) {
 		AppendSystemFiles: appendFiles,
 		MaxSteps:          o.MaxSteps,
 		RetryDelay:        o.RetryDelay,
+		Approval:          o.Approval,
 	})
 	if !o.NoExtensions {
 		// Extension tools may not take the name of a built-in tool that is
