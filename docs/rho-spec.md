@@ -422,6 +422,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
     - Test `rho-gui` on Windows (only cross-compiled so far), including the update and the absence of console windows.
     - Releases stay unsigned for now. macOS signing and notarization start working once the secrets in `docs/releasing.md` are added; Windows signing is not set up.
 12. **Later:** external RPC mode, HTML export, images in TUI, Anthropic, native Gemini API, extension SDK, in-memory extension transport, optional compaction settings, custom key bindings (`tui.keybindings` is parsed but not applied yet; `/keybindings` lists the fixed bindings).
+    - Idle compaction (to explore): compact while the provider's prompt cache is still warm, just before it expires (Anthropic's default cache lasts 5 minutes from the last request sent, so time it from when the request goes out, not from when the reply ends), so the next turn does not rewrite the whole context. Needs a setting to turn it on, a minimum context size (global or per model) and a cache lifetime per provider (none for llama-server, which keeps the last prompt until another request replaces it). Replaying a long Sonnet session put the saving at about 60% (55-66% depending on summary size), before counting re-reads and lost detail after each compaction. Compare with requesting Anthropic's 1-hour cache, about 38% on the same session.
 
 ## 17. Decisions on former open questions
 
