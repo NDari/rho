@@ -1,5 +1,6 @@
 <script lang="ts">
   import { humanTokens, shortenHome } from "../lib/format";
+  import type { CacheStats } from "../lib/types";
 
   let {
     model,
@@ -8,6 +9,7 @@
     contextTokens,
     contextWindow,
     cost,
+    cache,
     aside,
     busy,
     statuses,
@@ -19,6 +21,7 @@
     contextTokens: number;
     contextWindow: number;
     cost: number;
+    cache: CacheStats | null;
     aside: boolean;
     busy: boolean;
     statuses: Record<string, string>;
@@ -26,6 +29,11 @@
   } = $props();
 
   const pct = $derived(contextWindow > 0 ? Math.round((contextTokens * 100) / contextWindow) : 0);
+  // Shown once the provider has reported cache use, as in the TUI.
+  const cacheShown = $derived(!!cache && (cache.cached_tokens > 0 || cache.write_tokens > 0));
+  const cachePct = $derived(
+    cache && cache.input_tokens > 0 ? Math.round((cache.cached_tokens * 100) / cache.input_tokens) : 0,
+  );
 </script>
 
 <div class="status">
@@ -37,6 +45,10 @@
       {humanTokens(contextTokens)} tokens
     {/if}
   </span>
+  {#if cacheShown && cache}<span
+      title="Prompt cache: share of input tokens read from the cache (requests that read from it / all requests)"
+      >cache {cachePct}% ({cache.hits}/{cache.requests})</span
+    >{/if}
   {#if cost > 0}<span title="Session cost">${cost.toFixed(cost < 1 ? 3 : 2)}</span>{/if}
   {#if aside}<span class="aside">side conversation</span>{/if}
   {#each Object.entries(statuses) as [k, v] (k)}<span>{v}</span>{/each}

@@ -304,20 +304,21 @@ func (b *Bridge) Files(partial string) []string {
 
 // State is a snapshot of what the frontend shows around the transcript.
 type State struct {
-	Version       string       `json:"version"`
-	Cwd           string       `json:"cwd"`
-	Branch        string       `json:"branch,omitempty"`
-	Model         string       `json:"model"`
-	ContextWindow int          `json:"context_window"`
-	ContextTokens int          `json:"context_tokens"`
-	SessionCost   float64      `json:"session_cost"`
-	SessionPath   string       `json:"session_path"`
-	Busy          bool         `json:"busy"`
-	Aside         bool         `json:"aside"`
-	ShowThinking  bool         `json:"show_thinking"`
-	Extensions    bool         `json:"extensions"`
-	Warnings      []string     `json:"warnings,omitempty"`
-	Queue         events.Queue `json:"queue"`
+	Version       string              `json:"version"`
+	Cwd           string              `json:"cwd"`
+	Branch        string              `json:"branch,omitempty"`
+	Model         string              `json:"model"`
+	ContextWindow int                 `json:"context_window"`
+	ContextTokens int                 `json:"context_tokens"`
+	SessionCost   float64             `json:"session_cost"`
+	SessionCache  provider.CacheStats `json:"session_cache"`
+	SessionPath   string              `json:"session_path"`
+	Busy          bool                `json:"busy"`
+	Aside         bool                `json:"aside"`
+	ShowThinking  bool                `json:"show_thinking"`
+	Extensions    bool                `json:"extensions"`
+	Warnings      []string            `json:"warnings,omitempty"`
+	Queue         events.Queue        `json:"queue"`
 }
 
 // State returns the current state.
@@ -333,6 +334,7 @@ func (b *Bridge) State() State {
 		ContextWindow: ag.Model().ContextWindow,
 		ContextTokens: ag.EstimateContext(cv),
 		SessionCost:   ag.Cost(),
+		SessionCache:  ag.CacheStats(),
 		SessionPath:   ag.Session().Path(),
 		Busy:          ag.Busy(),
 		Aside:         cv.Aside,

@@ -97,6 +97,8 @@ type Usage struct {
 	ContextWindow int            `json:"context_window"`
 	// SessionCost is the accumulated cost in US dollars, if pricing is known.
 	SessionCost float64 `json:"session_cost"`
+	// SessionCache counts the session's prompt cache use.
+	SessionCache provider.CacheStats `json:"session_cache"`
 }
 
 // Retry reports a transient error that will be retried.

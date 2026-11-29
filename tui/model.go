@@ -1046,6 +1046,9 @@ func (m *Model) statusLine() string {
 		}
 		left = append(left, st.Render(ctx))
 	}
+	if cs := m.agent.CacheStats(); cs.Reported() {
+		left = append(left, m.st.status.Render(fmt.Sprintf("cache %.0f%% (%d/%d)", cs.Rate()*100, cs.Hits, cs.Requests)))
+	}
 	if cost := m.agent.Cost(); cost > 0 {
 		left = append(left, m.st.status.Render(fmt.Sprintf("$%.3f", cost)))
 	}

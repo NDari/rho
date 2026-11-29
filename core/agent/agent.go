@@ -145,6 +145,7 @@ type Agent struct {
 	steering  []string
 	followUps []string
 	cost      float64
+	cache     provider.CacheStats
 	lastErr   error
 }
 
@@ -173,9 +174,9 @@ func New(o Options) *Agent {
 		a.sink = func(events.Event) {}
 	}
 	a.adoptSessionModel()
-	c := a.sessionCost()
+	c, cs := a.sessionCost(), sessionCache(a.Session().Entries())
 	a.mu.Lock()
-	a.cost = c
+	a.cost, a.cache = c, cs
 	a.mu.Unlock()
 	return a
 }
@@ -298,9 +299,9 @@ func (a *Agent) SetSession(s *session.Session) error {
 		_ = old.Close()
 	}
 	a.adoptSessionModel()
-	c := a.sessionCost()
+	c, cs := a.sessionCost(), sessionCache(s.Entries())
 	a.mu.Lock()
-	a.cost = c
+	a.cost, a.cache = c, cs
 	a.mu.Unlock()
 	a.emitSessionChanged()
 	a.reportSessionProblems()
@@ -1454,6 +1455,7 @@ func (a *Agent) emitUsage(cv session.Context, u provider.Usage) {
 		ContextTokens: a.EstimateContext(cv),
 		ContextWindow: model.ContextWindow,
 		SessionCost:   a.Cost(),
+		SessionCache:  a.CacheStats(),
 	})
 }
 
@@ -1461,6 +1463,7 @@ func (a *Agent) addCost(u provider.Usage) {
 	c := cost(a.Model(), u)
 	a.mu.Lock()
 	a.cost += c
+	a.cache.Add(u)
 	a.turn.Cost += c
 	a.turn.Usage.InputTokens += u.InputTokens
 	a.turn.Usage.OutputTokens += u.OutputTokens

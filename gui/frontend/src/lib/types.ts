@@ -1,8 +1,9 @@
 // Core events as sent by the bridge (see core/events and events.Marshal).
 
 import type { Display } from "../../bindings/github.com/NDari/rho/core/events/models";
+import type { CacheStats } from "../../bindings/github.com/NDari/rho/core/provider/models";
 
-export type { Display };
+export type { CacheStats, Display };
 
 export interface Block {
   type: string;
@@ -40,6 +41,7 @@ export type CoreEvent =
       context_tokens: number;
       context_window: number;
       session_cost: number;
+      session_cache: CacheStats;
     }
   | { type: "retry"; attempt: number; max: number; delay_ns: number; error: string }
   | { type: "error"; message: string }

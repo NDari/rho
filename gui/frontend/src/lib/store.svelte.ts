@@ -3,7 +3,7 @@
 import { Bridge } from "../../bindings/github.com/NDari/rho/gui/bridge";
 import type { State } from "../../bindings/github.com/NDari/rho/gui/bridge";
 import { elapsed } from "./format";
-import type { CoreEvent, Item, Message, NewItem, ToolState } from "./types";
+import type { CacheStats, CoreEvent, Item, Message, NewItem, ToolState } from "./types";
 
 const maxToolOutput = 256 * 1024;
 
@@ -40,6 +40,7 @@ export class Store {
   contextTokens = $state(0);
   contextWindow = $state(0);
   cost = $state(0);
+  cache: CacheStats | null = $state(null);
   statuses: Record<string, string> = $state({});
   steering: string[] = $state([]);
   followUps: string[] = $state([]);
@@ -79,6 +80,7 @@ export class Store {
     this.contextTokens = s.context_tokens;
     this.contextWindow = s.context_window;
     this.cost = s.session_cost;
+    this.cache = s.session_cache;
   }
 
   /** Rebuilds the transcript from the session. */
@@ -260,6 +262,7 @@ export class Store {
         this.contextTokens = e.context_tokens;
         this.contextWindow = e.context_window;
         this.cost = e.session_cost;
+        this.cache = e.session_cache;
         break;
       case "retry":
         this.notice(

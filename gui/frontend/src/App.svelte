@@ -825,6 +825,7 @@
     contextTokens={store.contextTokens}
     contextWindow={store.contextWindow}
     cost={store.cost}
+    cache={store.cache}
     aside={!!store.state?.aside}
     busy={store.busy}
     statuses={store.statuses}

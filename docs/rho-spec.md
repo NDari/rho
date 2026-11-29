@@ -292,7 +292,7 @@ Built with Bubble Tea, Bubbles, Lip Gloss, Glamour (markdown) and Chroma (syntax
 
 ### Layout
 - Full-screen: scrollable transcript, input editor at the bottom, status bar.
-- Status bar: model, context usage (% and tokens), session cost, cwd/branch, current position (main vs aside).
+- Status bar: model, context usage (% and tokens), prompt cache use, session cost, cwd/branch, current position (main vs aside). Cache use (`cache 94% (243/259)`) is the share of the session's input tokens read from the provider's cache, then the requests that read from it out of all requests. It is counted from the usage of every request (compaction summaries too) and rebuilt from the session's messages when a session is opened, and it is shown only once the provider has reported cache reads or writes.
 - Built-in transcript search and copy mode (to make up for leaving terminal scrollback).
 
 ### Rendering
@@ -423,6 +423,8 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
     - Releases stay unsigned for now. macOS signing and notarization start working once the secrets in `docs/releasing.md` are added; Windows signing is not set up.
 12. **Later:** external RPC mode, HTML export, images in TUI, Anthropic, native Gemini API, extension SDK, in-memory extension transport, optional compaction settings, custom key bindings (`tui.keybindings` is parsed but not applied yet; `/keybindings` lists the fixed bindings).
     - Idle compaction (to explore): compact while the provider's prompt cache is still warm, just before it expires (Anthropic's default cache lasts 5 minutes from the last request sent, so time it from when the request goes out, not from when the reply ends), so the next turn does not rewrite the whole context. Needs a setting to turn it on, a minimum context size (global or per model) and a cache lifetime per provider (none for llama-server, which keeps the last prompt until another request replaces it). Replaying a long Sonnet session put the saving at about 60% (55-66% depending on summary size), before counting re-reads and lost detail after each compaction. Compare with requesting Anthropic's 1-hour cache, about 38% on the same session.
+    - Cache warming (to explore, alongside idle compaction): while idle, send a small request that reads the cache just before it expires, so it stays warm without losing context, and stop after a set time (Pi stops after 30 minutes). The same replay put it at about 31% saved when stopping after 30 minutes and 37% after 60, close to the 1-hour cache, so it matters most for providers that offer no longer cache. Needs the same per-provider cache lifetime.
+    - `prompt_cache_key` for OpenAI-compatible providers (to explore): send a stable key per session so the server can route a session's requests to the same cache. Rho sends none today. It might help OpenAI-compatible gateways in front of Gemini and other models; check which servers honor it and that the rest ignore it.
 
 ## 17. Decisions on former open questions
 
