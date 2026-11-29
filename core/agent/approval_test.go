@@ -109,7 +109,10 @@ func TestApprovalClasses(t *testing.T) {
 		{"auto bash", config.ApprovalAuto, "bash", func(string) any { return map[string]string{"command": "true"} }, true, ""},
 		{"auto read", config.ApprovalAuto, "read", func(string) any { return map[string]string{"path": "a.txt"} }, false, events.ApprovedPolicy},
 		{"auto ls", config.ApprovalAuto, "ls", func(string) any { return map[string]string{} }, false, events.ApprovedPolicy},
-		{"auto write inside", config.ApprovalAuto, "write", func(string) any { return map[string]string{"path": "new/b.txt", "content": "x"} }, false, events.ApprovedPolicy},
+		{"auto write inside", config.ApprovalAuto, "write", func(string) any { return map[string]string{"path": "new/b.txt", "content": "x"} }, true, ""},
+		{"auto edit inside", config.ApprovalAuto, "edit", func(string) any {
+			return map[string]any{"path": "a.txt", "edits": []map[string]string{{"old_text": "hi", "new_text": "ho"}}}
+		}, true, ""},
 		{"auto write outside", config.ApprovalAuto, "write", func(string) any { return map[string]string{"path": filepath.Join(outside, "b.txt"), "content": "x"} }, true, ""},
 		{"auto write through a link out of the project", config.ApprovalAuto, "write", func(string) any { return map[string]string{"path": "out/c.txt", "content": "x"} }, true, ""},
 		{"auto write with ..", config.ApprovalAuto, "write", func(dir string) any {

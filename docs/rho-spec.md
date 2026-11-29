@@ -165,7 +165,7 @@ Before a tool call runs, after the `before_tool_call` hooks (so on the arguments
 | Class | Calls | `off` | `auto` (default) | `strict` |
 |---|---|---|---|---|
 | `read` | read-only tools: `read`, `grep`, `find`, `ls`, extension tools declaring `read_only` | run | run | ask |
-| `edit_inside` | `edit`, `write` inside the project root | run | run | ask |
+| `edit_inside` | `edit`, `write` inside the project root | run | ask | ask |
 | `edit_outside` | `edit`, `write` outside it, after resolving `..` and symbolic links (a new file by its nearest existing parent) | run | ask | ask |
 | `bash` | every `bash` call; commands are never matched against patterns, since any command, even `go test`, can run code the model wrote | run | ask | ask |
 | `other` | extension tools not declaring `read_only`, unless in `approval.allow_tools` | run | ask | ask |
@@ -398,7 +398,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
 ## 13. Security model
 
 - Parity with pi: **no sandbox**. Tools and extensions run with the user's permissions. Documented prominently; recommend containers/VMs for untrusted work.
-- **Approval** (§5): the TUI and GUI ask before `bash`, edits outside the project and extension tools that are not read-only (`approval.mode = auto`, the default). It is a pause before actions, not a security boundary; an allowed `bash` command can do anything. A project config can only make it stricter.
+- **Approval** (§5): the TUI and GUI ask before `bash`, `edit`, `write` and extension tools that are not read-only (`approval.mode = auto`, the default). It is a pause before actions, not a security boundary; an allowed `bash` command can do anything. A project config can only make it stricter.
 - Project extensions require hash-based approval (§12.3).
 - **Project config is restricted:** `.rho/config.jsonc` may not add providers, change their settings (endpoints, API key sources), or set extension commands or `tools.enabled`, so a cloned repo can't redirect your API keys, run code without approval or turn tools back on. It may add models to configured providers and add to `tools.disabled`. Those keys are only honored from global config (or after the project is trusted).
 - **Untrusted checkouts:** project instruction files (`SYSTEM.md`, `AGENTS.md`, skills, prompts) load without approval, so a repository can steer the model. `--no-project-context` ignores all of them, and `--tools` limits what the model can do.

@@ -74,7 +74,7 @@ var FileFields = []Field{
 	{Key: "bash.max_timeout", Label: "Longest bash timeout", Kind: "int", Section: "Tools",
 		Description: "The longest timeout the model may ask for, in seconds."},
 	{Key: "approval.mode", Label: "Approval", Kind: "choice", Section: "Tools", Choices: ApprovalModes,
-		Description: "When to ask before a tool call runs. auto asks before every bash command, edits outside the project and extension tools that are not read-only; strict also before reads and edits inside the project; off never asks. Not a sandbox: an allowed command can do anything you can."},
+		Description: "When to ask before a tool call runs. auto asks before every bash command, edit and write, and extension tools that are not read-only; strict also before reads; off never asks. Not a sandbox: an allowed command can do anything you can."},
 	{Key: "approval.allow_tools", Label: "Tools that never ask", Kind: "list", Section: "Tools", GlobalOnly: true,
 		When:        &Condition{Key: "mode", Is: []any{ApprovalAuto, ApprovalStrict}, Why: "Approval is off, so no tool asks."},
 		Description: "Extension tools to run without asking, such as a search tool its author did not mark read-only."},

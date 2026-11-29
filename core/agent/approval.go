@@ -159,7 +159,7 @@ func declinedResult(text string) *tools.Result {
 // asks reports whether mode asks before calls of class.
 func asks(mode, class string) bool {
 	switch class {
-	case events.ClassRead, events.ClassEditInside:
+	case events.ClassRead:
 		return mode == config.ApprovalStrict
 	default:
 		return mode == config.ApprovalAuto || mode == config.ApprovalStrict

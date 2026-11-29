@@ -112,12 +112,12 @@ For example, to also offer the search tools in normal sessions:
 
 ## Approval
 
-Rho asks before tool calls that may change things, depending on `approval.mode`:
+Rho asks before tool calls that may change things, depending on `approval.mode`. In `auto` that is every command and every file change; `strict` also asks before reads.
 
 | Calls | `off` | `auto` (default) | `strict` |
 |---|---|---|---|
 | reads: `read`, `grep`, `find`, `ls`, extension tools marked read-only | run | run | ask |
-| `edit` and `write` inside the project | run | run | ask |
+| `edit` and `write` inside the project | run | ask | ask |
 | `edit` and `write` outside the project (symbolic links are followed) | run | ask | ask |
 | every `bash` command | run | ask | ask |
 | other extension tools | run | ask | ask |

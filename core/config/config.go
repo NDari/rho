@@ -271,10 +271,10 @@ type Approval struct {
 const (
 	// ApprovalOff never asks.
 	ApprovalOff = "off"
-	// ApprovalAuto asks before bash, edits outside the project and
-	// extension tools that are not read-only.
+	// ApprovalAuto asks before bash, edit, write and extension tools
+	// that are not read-only.
 	ApprovalAuto = "auto"
-	// ApprovalStrict also asks before reads and edits inside the project.
+	// ApprovalStrict also asks before reads.
 	ApprovalStrict = "strict"
 )
 
