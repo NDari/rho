@@ -265,6 +265,29 @@ Anyone can build a frontend on the core today: nothing in `core/` imports a fron
 
 A profile is a named bundle of system prompt, allowed tools, context rules, skills, extensions and model. Today that is `RHO_HOME` (which swaps the whole home) plus `--tools`, `--no-project-context` and `--system-file`, with no new concepts. `~/.rho/profiles/<name>/` and a `--profile` flag could come later. With profiles, Rho is a general AI runtime whose default profile is the coding agent, which keeps the core small.
 
+## 4. Known bugs
+
+Found while strengthening the tests (2026-11-29); none fixed yet. A skipped test whose skip message starts with "bug:" marks four of them; removing the skip turns it into the regression test.
+
+To decide first:
+
+1. **A project config can replace a global model.** Listing a global model's id under another configured provider (`upsertModel` across files; `listed` only checks one file) silently redirects it: a global `default_model: "work"` under `openai` becomes `openrouter/other/model`, with the context window reset. A cloned repository can change where prompts go. Should a project be able to override a global model id, or only add new ones?
+2. **Queued messages are lost when the editor has a draft** (`tui/model.go`, TurnEnd). On an answered turn, `TakeQueue()` empties the queue and the messages go nowhere when the editor is not empty. Append them to the draft, as the unanswered path does, or leave them queued.
+3. **An extension `Select` hangs when enter is pressed with no matching rows.** `picker.handleKey` closes without calling `onSelect`, and `Model.handleKey` assumes enter chose an item, so the extension gets no answer until its context ends. Test: `TestSelectEnterWithNoMatches`.
+
+Smaller:
+
+4. **Anthropic: a tool whose schema is only `{"type":"object"}` is sent without `input_schema`** (`toolParam` deletes every key, so the SDK leaves the schema out). The Messages API requires it; not checked against the API. Test: `TestToolWithoutParametersHasSchema`.
+5. **XML tool calls: a `NaN` or `inf` number wipes all arguments.** `number()` accepts what `strconv.ParseFloat` does, the arguments then cannot be encoded, and `finishCall` sets `{}` with no `ArgsError`. Test: `TestNonFiniteNumberKeepsArguments`.
+6. **GUI: an unknown `theme` value gives no warning** (`Bridge.Themes`): the warning is appended after `out` was built. Set `out.Warnings` after the theme check. Test: `TestUnknownThemeWarns`.
+7. **Template descriptions can be cut inside a character** (`firstLine` in `core/prompt/templates.go` cuts at byte 80), giving invalid UTF-8 in the command menu.
+8. **Resume titles keep a removed label** (`session.Summarize` uses the first label ever set, even after it was removed or replaced).
+9. **The bash truncation note can read "showing the last 1 lines of 0"** when the output has no newline.
+10. **Images in tool results are dropped silently by the Responses adapter** when images are unsupported; Chat Completions writes a placeholder instead.
+11. **The extension crash notice can quote Rho's own log line** ("before_tool_call: connection closed") rather than only the extension's stderr, as docs/extensions.md says.
+12. **Some TUI lines are wider than a 40-column terminal**: the busy input label, the search info line and picker hints.
+13. **The "N characters omitted" count in compaction transcripts is off by one for odd limits** (`shorten` in `core/compact`). Not reachable today: every caller passes 4000.
+
 ## Suggested order
 
 1. Changes 1 to 8 and RPC mode are done.
