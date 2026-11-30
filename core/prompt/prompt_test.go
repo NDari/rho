@@ -3,8 +3,11 @@ package prompt
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/provider"
@@ -151,6 +154,9 @@ func TestBuiltinPromptFollowsTools(t *testing.T) {
 		{"read-only", specs("read", "grep", "find", "ls"),
 			intro + "- Use grep, find and ls to search and list files.\n" + tail},
 		{"read only", specs("read"), intro + tail},
+		{"write without edit", specs("read", "write"), intro + edit + tail},
+		{"one search tool", specs("bash", "grep"),
+			intro + "- Use grep to search and list files, and bash to build, test, and inspect git state. Prefer non-interactive commands.\n" + verify + tail},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,5 +208,213 @@ func TestBuildIgnoresProjectAndUsesPromptFiles(t *testing.T) {
 	}
 	if _, err := Build(p, Options{SystemFile: filepath.Join(t.TempDir(), "missing.md")}); err == nil {
 		t.Error("a missing --system-file should be an error")
+	}
+}
+
+// TestBuildWholePrompt checks the whole assembled prompt and its parts,
+// in order, with and without the optional sections.
+func TestBuildWholePrompt(t *testing.T) {
+	date := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	platform := "\n- Platform: " + runtime.GOOS + "/" + runtime.GOARCH + "\n- Date: 2026-11-29"
+
+	// Nothing optional: no tools, no AGENTS.md, no skills, and the working
+	// directory is the project root.
+	p := testPaths(t)
+	p.Cwd = p.ProjectRoot
+	b, err := Build(p, Options{Date: date})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := "Environment:\n- Working directory: " + p.ProjectRoot + platform
+	if want := builtin(nil) + "\n\n" + env; b.Text != want {
+		t.Errorf("minimal prompt:\n%s\nwant\n%s", b.Text, want)
+	}
+	wantParts := []Part{
+		{Name: "Built-in system prompt", Tokens: EstimateTokens(builtin(nil))},
+		{Name: "Environment", Tokens: EstimateTokens(env)},
+	}
+	if !reflect.DeepEqual(b.Parts, wantParts) {
+		t.Errorf("minimal parts = %+v, want %+v", b.Parts, wantParts)
+	}
+
+	// Everything.
+	p = testPaths(t)
+	write(t, filepath.Join(p.Home, "APPEND_SYSTEM.md"), "Be brief.")
+	agents := filepath.Join(p.ProjectRoot, "AGENTS.md")
+	write(t, agents, "Use tabs.\n")
+	tools := []provider.ToolSpec{{Name: "read", Description: "Read a file. Long details."}, {Name: "ls", Description: "List a directory"}}
+	skills := []Skill{{Name: "pdf", Description: "Work with PDF files", Path: "/skills/pdf/SKILL.md"}}
+	b, err = Build(p, Options{Tools: tools, Skills: skills, Date: date})
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolText := "Available tools:\n- read: Read a file.\n- ls: List a directory"
+	env = "Environment:\n- Working directory: " + p.Cwd + "\n- Project root: " + p.ProjectRoot + platform
+	context := "<project_context>\nThe following instruction files were loaded. Follow them.\n\n" +
+		"<project_instructions path=\"" + agents + "\">\nUse tabs.\n</project_instructions>\n</project_context>"
+	skillText := "# Skills\n\nSkills are instructions for specialized tasks. When a task matches a skill's description, read its file with the read tool before starting, and follow it.\n" +
+		"\n- pdf: Work with PDF files (/skills/pdf/SKILL.md)"
+	want := strings.Join([]string{builtin(tools), "Be brief.", toolText, env, context, skillText}, "\n\n")
+	if b.Text != want {
+		t.Errorf("full prompt:\n%s\nwant\n%s", b.Text, want)
+	}
+	wantParts = []Part{
+		{Name: "Built-in system prompt", Tokens: EstimateTokens(builtin(tools))},
+		{Name: "APPEND_SYSTEM.md", Path: filepath.Join(p.Home, "APPEND_SYSTEM.md"), Tokens: 3},
+		{Name: "Tool list", Tokens: EstimateTokens(toolText)},
+		{Name: "Environment", Tokens: EstimateTokens(env)},
+		{Name: "AGENTS.md", Path: agents, Tokens: 3},
+		{Name: "Skills", Tokens: EstimateTokens(skillText)},
+	}
+	if !reflect.DeepEqual(b.Parts, wantParts) {
+		t.Errorf("full parts =\n %+v\nwant\n %+v", b.Parts, wantParts)
+	}
+}
+
+func TestEstimateTokens(t *testing.T) {
+	for s, want := range map[string]int{"": 0, "a": 1, "abcd": 1, "abcde": 2, "abcdefgh": 2} {
+		if got := EstimateTokens(s); got != want {
+			t.Errorf("EstimateTokens(%q) = %d, want %d", s, got, want)
+		}
+	}
+}
+
+// TestAgentsFilesOnce checks that a file reached twice (the Rho home is
+// the project root) is loaded once, and the files after it still are.
+func TestAgentsFilesOnce(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	write(t, filepath.Join(root, "AGENTS.md"), "root")
+	write(t, filepath.Join(sub, "AGENTS.md"), "sub")
+	files, err := AgentsFiles(config.Paths{Home: root, Cwd: sub, ProjectRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []File{{Path: filepath.Join(root, "AGENTS.md"), Text: "root"}, {Path: filepath.Join(sub, "AGENTS.md"), Text: "sub"}}
+	if !reflect.DeepEqual(files, want) {
+		t.Errorf("files = %+v, want %+v", files, want)
+	}
+}
+
+func TestLoadSkillsDirectories(t *testing.T) {
+	p := testPaths(t)
+	global := filepath.Join(p.Home, "skills")
+	write(t, filepath.Join(global, "a.txt"), "not a skill")
+	write(t, filepath.Join(global, "b", "SKILL.md"), "---\ndescription: Bee\n---\nBody")
+	if err := os.MkdirAll(filepath.Join(global, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(p.ProjectDir, "skills", "p", "SKILL.md"), "---\nname: proj\ndescription: Project skill\n---\nBody")
+	skills, warnings := LoadSkills(p)
+	if len(warnings) > 0 {
+		t.Errorf("warnings = %q", warnings)
+	}
+	// A skill without a name in its frontmatter is named after its
+	// directory; a directory without SKILL.md is not a skill.
+	var got []string
+	for _, s := range skills {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, " ") != "b proj rho-extensions" {
+		t.Fatalf("skills = %+v", skills)
+	}
+	if want := (Skill{Name: "b", Description: "Bee", Path: filepath.Join(global, "b", "SKILL.md")}); skills[0] != want {
+		t.Errorf("b = %+v, want %+v", skills[0], want)
+	}
+	if want := (Skill{Name: "proj", Description: "Project skill", Path: filepath.Join(p.ProjectDir, "skills", "p", "SKILL.md")}); skills[1] != want {
+		t.Errorf("proj = %+v, want %+v", skills[1], want)
+	}
+
+	// Project skills load without a global skills directory.
+	p = testPaths(t)
+	write(t, filepath.Join(p.ProjectDir, "skills", "p", "SKILL.md"), "---\nname: proj\ndescription: Project skill\n---\nBody")
+	if skills, _ := LoadSkills(p); len(skills) != 2 || skills[0].Name != "proj" {
+		t.Errorf("project skills without global ones = %+v", skills)
+	}
+}
+
+func TestFrontmatter(t *testing.T) {
+	tests := []struct {
+		name, in string
+		fm       map[string]any
+		body     string
+	}{
+		{"none", "# Title\nbody", map[string]any{}, "# Title\nbody"},
+		{"fields", "---\nname: x\n---\nbody", map[string]any{"name": "x"}, "body"},
+		{"empty", "---\n\n---\nbody", map[string]any{}, "body"},
+		{"crlf and bom", "\uFEFF---\r\nname: x\r\n---\r\nbody", map[string]any{"name": "x"}, "body"},
+		{"not closed", "---\nname: x\nbody", map[string]any{}, "---\nname: x\nbody"},
+	}
+	for _, tt := range tests {
+		fm, body, err := Frontmatter(tt.in)
+		if err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		if !reflect.DeepEqual(fm, tt.fm) || body != tt.body {
+			t.Errorf("%s: Frontmatter = %v, %q; want %v, %q", tt.name, fm, body, tt.fm, tt.body)
+		}
+	}
+	if _, _, err := Frontmatter("---\n: [\n---\nbody"); err == nil {
+		t.Error("invalid frontmatter: no error")
+	}
+}
+
+func TestLoadTemplatesDirectories(t *testing.T) {
+	p := testPaths(t)
+	dir := filepath.Join(p.Home, "prompts")
+	long := strings.Repeat("x", 81)
+	exact := strings.Repeat("y", 80)
+	write(t, filepath.Join(dir, "0-notes.txt"), "not a template")
+	write(t, filepath.Join(dir, "a-bad.md"), "---\n: [\n---\nbody")
+	write(t, filepath.Join(dir, "b.md"), "global b")
+	write(t, filepath.Join(dir, "c.md"), "\n\n## Fix the build\nDetails")
+	write(t, filepath.Join(dir, "d.md"), long)
+	write(t, filepath.Join(dir, "e.md"), exact)
+	if err := os.MkdirAll(filepath.Join(dir, "sub.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(p.ProjectDir, "prompts", "b.md"), "---\ndescription: Project b\n---\nbody")
+	tpls, warnings := LoadTemplates(p)
+	// The project's b replaces the global one; without a description, the
+	// first non-empty line stands in, cut to 80 bytes.
+	want := []Template{
+		{Name: "b", Description: "Project b", Path: filepath.Join(p.ProjectDir, "prompts", "b.md"), Body: "body"},
+		{Name: "c", Description: "Fix the build", Path: filepath.Join(dir, "c.md"), Body: "\n\n## Fix the build\nDetails"},
+		{Name: "d", Description: long[:80] + "\u2026", Path: filepath.Join(dir, "d.md"), Body: long},
+		{Name: "e", Description: exact, Path: filepath.Join(dir, "e.md"), Body: exact},
+	}
+	if !reflect.DeepEqual(tpls, want) {
+		t.Errorf("templates =\n %+v\nwant\n %+v", tpls, want)
+	}
+	if len(warnings) != 1 || !strings.HasPrefix(warnings[0], filepath.Join(dir, "a-bad.md")+": invalid frontmatter") {
+		t.Errorf("warnings = %q", warnings)
+	}
+}
+
+func TestExpandPositions(t *testing.T) {
+	tpl := Template{Body: "[$0][$1][${2}][$3][${ARGS}]"}
+	if got, want := tpl.Expand(" a b "), "[][a][b][][a b]"; got != want {
+		t.Errorf("Expand = %q, want %q", got, want)
+	}
+}
+
+func TestSplitArgs(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		{"", nil},
+		{"a  b", []string{"a", "b"}},
+		{"a\tb\nc", []string{"a", "b", "c"}},
+		{`'x y' "z"`, []string{"x y", "z"}},
+		{`""`, []string{""}},
+		{`a"b c"d`, []string{"ab cd"}},
+		{`"it's"`, []string{"it's"}},
+	}
+	for _, tt := range tests {
+		if got := SplitArgs(tt.in); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("SplitArgs(%q) = %q, want %q", tt.in, got, tt.want)
+		}
 	}
 }

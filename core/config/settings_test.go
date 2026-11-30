@@ -114,6 +114,11 @@ func TestNext(t *testing.T) {
 			t.Errorf("Next(%q) = %q, want %q", tt.cur, got, tt.want)
 		}
 	}
+	// A value that is not a number starts over at the first choice, even
+	// when that choice is 0.
+	if got := Next([]string{"0", "120"}, "x", true); got != "0" {
+		t.Errorf("Next(x) = %q, want 0", got)
+	}
 }
 
 func TestSaveSettingRoundTrip(t *testing.T) {
@@ -153,6 +158,11 @@ func TestApplySetting(t *testing.T) {
 	got, err := s.Apply(c, "", " 7 ")
 	if err != nil || got.MaxRetries != 7 || c.MaxRetries == 7 {
 		t.Errorf("apply: %v, %d", err, got.MaxRetries)
+	}
+	// 0 is a whole number of 0 or more (side-by-side diffs off).
+	w, _ := LookupSetting("tui.side_by_side_width")
+	if got, err := w.Apply(c, "", "0"); err != nil || got.TUI.SideBySideWidth != 0 {
+		t.Errorf("apply 0: %v, %d", err, got.TUI.SideBySideWidth)
 	}
 	d, _ := LookupSetting("default_model")
 	if _, err := d.Apply(c, "", "nope"); err == nil {

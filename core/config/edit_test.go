@@ -95,6 +95,27 @@ func TestEditFile(t *testing.T) {
 			err: "can add models to it but not change its other settings"},
 		{name: "project new provider", project: true, edits: []Edit{{Kind: EditModel, Provider: "evil", Index: -1, Fields: map[string]any{"id": "p"}}},
 			err: "a project config cannot add one"},
+		{name: "global-only setting in the global file", edits: []Edit{{Kind: EditSet, Key: "bash.shell", Value: "/bin/sh"}},
+			want: []string{`"shell": "/bin/sh"`}},
+		{name: "project setting", project: true, edits: []Edit{{Kind: EditSet, Key: "theme", Value: "nord"}},
+			want: []string{`"theme": "nord"`}},
+		{name: "list drops blank names", edits: []Edit{{Kind: EditSet, Key: "tools.disabled", Value: []any{" grep ", "", "ls"}}},
+			want: []string{`"disabled": ["grep", "ls"]`}},
+		{name: "headers drop blank names", edits: []Edit{{Kind: EditProvider, Provider: "local", Name: "local",
+			Fields: map[string]any{"base_url": "http://localhost:9931/v1", "headers": map[string]any{" X-A ": "1", " ": "x"}}}},
+			want: []string{`"headers": {"X-A": "1"}`}},
+		{name: "rename another model keeps default", edits: []Edit{{Kind: EditModel, Provider: "local", Index: 1, Fields: map[string]any{"id": "c"}}},
+			want: []string{`"default_model": "a"`, `{"id": "c"}`}, gone: []string{`"b"`}},
+		{name: "choice outside its choices", edits: []Edit{{Kind: EditModel, Provider: "local", Index: 0, Fields: map[string]any{"id": "a", "reasoning_effort": "extreme"}}},
+			err: "Reasoning effort must be one of low, medium, high, xhigh, max"},
+		{name: "free model", edits: []Edit{{Kind: EditModel, Provider: "local", Index: 1, Fields: map[string]any{"id": "b", "pricing": map[string]any{"input": 0.0, "output": 0.0}}}},
+			want: []string{`"pricing": {"input": 0, "output": 0}`}},
+		{name: "negative price", edits: []Edit{{Kind: EditModel, Provider: "local", Index: 1, Fields: map[string]any{"id": "b", "pricing": map[string]any{"input": -1.0}}}},
+			err: "Pricing must be prices of 0 or more"},
+		{name: "delete model past the end", edits: []Edit{{Kind: EditDeleteModel, Provider: "local", Index: 2}},
+			err: `provider "local" has no model 2 in the file`},
+		{name: "delete model before the start", edits: []Edit{{Kind: EditDeleteModel, Provider: "local", Index: -1}},
+			err: `provider "local" has no model -1 in the file`},
 		{name: "project global-only setting", project: true, edits: []Edit{{Kind: EditSet, Key: "bash.shell", Value: "/bin/evil"}},
 			err: "can only be set in the global config"},
 	}
@@ -192,5 +213,57 @@ func TestProviderFrom(t *testing.T) {
 	}
 	if p, _ := ProviderFrom("new", nil); p.Type != ProviderOpenAICompat {
 		t.Errorf("new provider type = %q", p.Type)
+	}
+}
+
+// TestEditFileLeavesUnchangedValues checks that saving a provider
+// rewrites only the keys whose values changed, so comments inside the
+// others stay.
+func TestEditFileLeavesUnchangedValues(t *testing.T) {
+	const global = `{
+	"providers": {
+		"local": {
+			"base_url": "http://localhost:9931/v1",
+			"headers": {
+				"X-A": "1", // team header
+			},
+			"models": [{"id": "a"}],
+		},
+	},
+}
+`
+	p := editPaths(t, global, "")
+	v := LoadView(p)
+	err := EditFile(p, false, v.Global.Version, []Edit{{Kind: EditProvider, Provider: "local", Name: "local",
+		Fields: map[string]any{"base_url": "http://localhost:9932/v1", "headers": map[string]any{"X-A": "1"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(global, "9931", "9932", 1)
+	if got, _ := os.ReadFile(p.GlobalFile()); string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestLoadViewModelsPerProvider checks that each provider in the merged
+// view lists exactly its own models.
+func TestLoadViewModelsPerProvider(t *testing.T) {
+	p := editPaths(t, `{"providers": {
+		"a": {"base_url": "http://localhost:9931/v1", "models": [{"id": "a1"}]},
+		"b": {"base_url": "http://localhost:9932/v1", "models": [{"id": "b1"}, {"id": "b2"}]},
+	}}`, "")
+	v := LoadView(p)
+	if v.Error != "" {
+		t.Fatal(v.Error)
+	}
+	for prov, want := range map[string]string{"a": "a1", "b": "b1 b2", "openai": ""} {
+		models, _ := child(v.Effective, "providers", prov, "models").([]any)
+		var ids []string
+		for _, m := range models {
+			ids = append(ids, m.(map[string]any)["id"].(string))
+		}
+		if got := strings.Join(ids, " "); got != want {
+			t.Errorf("provider %s: models %q, want %q", prov, got, want)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -146,5 +147,87 @@ func TestCSSRule(t *testing.T) {
 		if !strings.Contains(r, want) {
 			t.Errorf("rule lacks %q: %s", want, r)
 		}
+	}
+}
+
+// TestDerive checks every role derived from a theme's main colors, on a
+// dark and on a light background. Light themes get stronger added-line
+// backgrounds.
+func TestDerive(t *testing.T) {
+	main := Theme{Text: "#ffffff", Background: "#000000", Accent: "#0000ff", Success: "#00ff00", Error: "#ff0000", Warning: "#ffff00"}
+	dark := main
+	dark.Surface, dark.UserBg, dark.Border, dark.Subtle, dark.Muted = "#0d0d0d", "#1a1a1a", "#333333", "#595959", "#999999"
+	dark.Thinking, dark.LineNumber, dark.ToolName, dark.StatusBg, dark.StatusFg = "#999999", "#595959", "#0000ff", "#1a1a1a", "#999999"
+	dark.DiffAddSign, dark.DiffDelSign = "#00ff00", "#ff0000"
+	dark.DiffAddBg, dark.DiffDelBg, dark.DiffAddEmph, dark.DiffDelEmph = "#002400", "#240000", "#004700", "#470000"
+	dark.SearchBg, dark.SearchFg = "#ffff00", "#000000"
+	if got := derive(main); got != dark {
+		t.Errorf("dark:\n got %+v\nwant %+v", got, dark)
+	}
+
+	main.Text, main.Background = "#000000", "#ffffff"
+	light := main
+	light.Surface, light.UserBg, light.Border, light.Subtle, light.Muted = "#f2f2f2", "#e6e6e6", "#cccccc", "#a6a6a6", "#666666"
+	light.Thinking, light.LineNumber, light.ToolName, light.StatusBg, light.StatusFg = "#666666", "#a6a6a6", "#0000ff", "#e6e6e6", "#666666"
+	light.DiffAddSign, light.DiffDelSign = "#00ff00", "#ff0000"
+	light.DiffAddBg, light.DiffDelBg, light.DiffAddEmph, light.DiffDelEmph = "#d6ffd6", "#ffdbdb", "#adffad", "#ffb8b8"
+	light.SearchBg, light.SearchFg = "#ffff00", "#000000"
+	if got := derive(main); got != light {
+		t.Errorf("light:\n got %+v\nwant %+v", got, light)
+	}
+}
+
+// TestLuminance checks the WCAG relative luminance, which decides IsDark
+// and Contrast: channels at or below 10 are on the linear part of the
+// curve.
+func TestLuminance(t *testing.T) {
+	tests := []struct {
+		r, g, b float64
+		want    float64
+	}{
+		{0, 0, 0, 0},
+		{255, 255, 255, 1},
+		{128, 128, 128, 0.21586},
+		{10, 10, 10, 0.0030353},
+		{0, 0, 255, 0.0722},
+		{255, 0, 0, 0.2126},
+	}
+	for _, tt := range tests {
+		if got := luminance(tt.r, tt.g, tt.b); math.Abs(got-tt.want) > 1e-5 {
+			t.Errorf("luminance(%v, %v, %v) = %v, want %v", tt.r, tt.g, tt.b, got, tt.want)
+		}
+	}
+	if got := Contrast("#0a0a0a"); got != "#ffffff" {
+		t.Errorf("Contrast(#0a0a0a) = %q, want white", got)
+	}
+}
+
+func TestValid(t *testing.T) {
+	s := Builtin()
+	for name, want := range map[string]bool{"system": true, "nord": true, "nope": false, "": false} {
+		if got := s.Valid(name); got != want {
+			t.Errorf("Valid(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// TestBrokenLegacyTheme checks that a TOML theme that does not convert is
+// reported and not loaded.
+func TestBrokenLegacyTheme(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "themes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(dir, "old.toml")
+	if err := os.WriteFile(src, []byte("accent = \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, warnings := Load(home)
+	if _, ok := s.Get("old"); ok {
+		t.Error("a broken legacy theme was loaded")
+	}
+	if len(warnings) != 1 || !strings.HasPrefix(warnings[0], src+" is no longer read, and converting it failed: ") {
+		t.Errorf("warnings = %q", warnings)
 	}
 }

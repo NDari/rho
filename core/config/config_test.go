@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -359,6 +360,8 @@ func TestProviderCacheSettings(t *testing.T) {
 		{name: "cache key on anthropic", file: `{"providers": {"anthropic": {"prompt_cache_key": true}}}`, wantErr: "prompt_cache_key"},
 		{name: "short cache", file: `{"providers": {"anthropic": {"idle_compaction": true, "cache_ttl": 30}}}`, wantErr: "cache_ttl above 30"},
 		{name: "negative", file: `{"providers": {"anthropic": {"idle_compaction_min_tokens": -1}}}`, wantErr: "must not be negative"},
+		{name: "negative requests per minute", file: `{"providers": {"anthropic": {"requests_per_minute": -1}}}`, wantErr: "rate limits must not be negative"},
+		{name: "negative tokens per minute", file: `{"providers": {"anthropic": {"tokens_per_minute": -1}}}`, wantErr: "rate limits must not be negative"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -391,6 +394,7 @@ func TestApprovalConfig(t *testing.T) {
 		{name: "default", mode: ApprovalAuto},
 		{name: "global sets it", global: `{"approval": {"mode": "off", "allow_tools": ["deploy"]}}`, mode: ApprovalOff, allow: []string{"deploy"}},
 		{name: "project may make it stricter", global: `{"approval": {"mode": "off"}}`, project: `{"approval": {"mode": "strict"}}`, mode: ApprovalStrict},
+		{name: "project may repeat it", project: `{"approval": {"mode": "auto"}}`, mode: ApprovalAuto},
 		{name: "project may not loosen it", project: `{"approval": {"mode": "off"}}`, mode: ApprovalAuto, warn: "can only make approval stricter"},
 		{name: "project may not allow tools", global: `{"approval": {"allow_tools": ["a"]}}`, project: `{"approval": {"allow_tools": ["deploy"]}}`, mode: ApprovalAuto, allow: []string{"a"}, warn: "can only be set in the global config"},
 		{name: "unknown mode", global: `{"approval": {"mode": "sometimes"}}`, err: "approval.mode must be one of"},
@@ -421,5 +425,95 @@ func TestApprovalConfig(t *testing.T) {
 				t.Errorf("warnings = %q, want %q", got, tt.warn)
 			}
 		})
+	}
+}
+
+// TestResolveModelFillsDefaults checks that a configured model without
+// token limits gets the defaults, and that limits it sets are kept.
+func TestResolveModelFillsDefaults(t *testing.T) {
+	cfg := Defaults()
+	cfg.Models = []Model{
+		{ID: "bare", Provider: "openai"},
+		{ID: "set", Provider: "openai", ContextWindow: 4096, MaxOutput: 1024},
+	}
+	tests := []struct {
+		id             string
+		window, output int
+	}{
+		{"bare", DefaultContextWindow, DefaultMaxOutput},
+		{"set", 4096, 1024},
+	}
+	for _, tt := range tests {
+		m, err := cfg.ResolveModel(tt.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.ContextWindow != tt.window || m.MaxOutput != tt.output {
+			t.Errorf("%s: context window %d, max output %d; want %d, %d", tt.id, m.ContextWindow, m.MaxOutput, tt.window, tt.output)
+		}
+	}
+}
+
+// TestSendStopSequences checks that stop sequences are sent unless the
+// model turns them off.
+func TestSendStopSequences(t *testing.T) {
+	yes, no := true, false
+	tests := []struct {
+		set  *bool
+		want bool
+	}{
+		{nil, true},
+		{&yes, true},
+		{&no, false},
+	}
+	for _, tt := range tests {
+		if got := (Model{StopSequences: tt.set}).SendStopSequences(); got != tt.want {
+			t.Errorf("StopSequences %v: SendStopSequences = %v, want %v", tt.set, got, tt.want)
+		}
+	}
+}
+
+// TestValidateReportsEveryModel checks that a model with an empty id is
+// reported and the models after it are still checked.
+func TestValidateReportsEveryModel(t *testing.T) {
+	cfg := Defaults()
+	cfg.Models = []Model{
+		{ID: "", Provider: "openai"},
+		{ID: "x", Provider: "openai", ToolFormat: "yaml"},
+	}
+	want := "model with empty id\n" + `model "x": tool_format must be one of native, xml, not "yaml"`
+	if err := cfg.Validate(); err == nil || err.Error() != want {
+		t.Errorf("Validate = %v, want\n%s", err, want)
+	}
+}
+
+// TestLoadMergesKeybindings checks that a project's key bindings are
+// added to the global ones, replacing only the actions it names.
+func TestLoadMergesKeybindings(t *testing.T) {
+	home, proj := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(home, FileName), `{"tui": {"keybindings": {"submit": "enter", "newline": "shift+enter"}}}`)
+	write(t, filepath.Join(proj, ".rho", FileName), `{"tui": {"keybindings": {"newline": "ctrl+j"}}}`)
+	cfg, warnings, err := Load(Paths{Home: home, ProjectDir: filepath.Join(proj, ".rho")})
+	if err != nil || len(warnings) > 0 {
+		t.Fatalf("Load: %v %q", err, warnings)
+	}
+	want := map[string]string{"submit": "enter", "newline": "ctrl+j"}
+	if !reflect.DeepEqual(cfg.TUI.Keybindings, want) {
+		t.Errorf("keybindings = %v, want %v", cfg.TUI.Keybindings, want)
+	}
+}
+
+// TestRawKeyWarning checks that a raw api_key is warned about without
+// showing the key.
+func TestRawKeyWarning(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, FileName), `{"providers": {"openai": {"api_key": "sk-secret-value"}}}`)
+	_, warnings, err := Load(Paths{Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`provider "openai" stores a raw api_key in config; prefer api_key_env or api_key_keyring`}
+	if !reflect.DeepEqual(warnings, want) {
+		t.Errorf("warnings = %q, want %q", warnings, want)
 	}
 }

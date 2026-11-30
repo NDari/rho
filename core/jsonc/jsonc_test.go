@@ -1,6 +1,7 @@
 package jsonc
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,6 +20,7 @@ type doc struct {
 	Items  []inner          `json:"items"`
 	ByName map[string]inner `json:"by_name"`
 	Flag   *bool            `json:"flag"`
+	Skip   int              `json:"-"`
 }
 
 func TestDecode(t *testing.T) {
@@ -43,6 +45,9 @@ func TestDecode(t *testing.T) {
 			want:    doc{Inner: inner{Timeout: 1}, Items: []inner{{}, {}}, ByName: map[string]inner{"a": {}}},
 			unknown: []string{"by_name.a.z", "inner.x", "items.y", "nam"}},
 		{name: "keys are case sensitive", in: `{"Name": "x"}`, unknown: []string{"Name"}},
+		{name: "every unknown key, not only the first", in: `{"aaa": 1, "inner": {"x": 1}, "zzz": 2}`,
+			unknown: []string{"aaa", "inner.x", "zzz"}},
+		{name: "a field the decoder skips", in: `{"-": 1}`, unknown: []string{"-"}},
 		{name: "syntax error", in: "{\n\"name\": ,\n}", err: "line 2"},
 		{name: "wrong type", in: `{"inner": {"timeout": "x"}}`, err: "timeout"},
 		{name: "not an object", in: `[1]`, err: "JSON object"},
@@ -132,6 +137,8 @@ func TestApply(t *testing.T) {
 			{Path: []string{"providers", "c", "models", "0", "id"}, Value: "n"},
 		}, want: "{\n\t\"providers\": {\n\t\t// local\n\t\t\"a\": {\n\t\t\t\"base_url\": \"x\", // the server\n\t\t\t\"models\":   [],\n\t\t},\n\t\t\"c\": {\n\t\t\t\"models\": [\n\t\t\t\t// first\n\t\t\t\t{\"id\": \"n\"},\n\t\t\t],\n\t\t},\n\t},\n}\n"},
 		{name: "nothing to do", ops: []Op{{Path: []string{"x"}}}, want: in},
+		{name: "a removal with nothing to remove, then a change", ops: []Op{{Path: []string{"x"}}, {Path: []string{"providers", "a", "base_url"}, Value: "y"}},
+			want: strings.Replace(in, `"base_url": "x"`, `"base_url": "y"`, 1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,8 +151,8 @@ func TestApply(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Apply([]byte(in), Op{From: []string{"providers", "z"}, Path: []string{"providers", "y"}}); err == nil {
-		t.Error("moving a missing value should fail")
+	if _, err := Apply([]byte(in), Op{From: []string{"providers", "z"}, Path: []string{"providers", "y"}}); err == nil || err.Error() != "/providers/z: nothing to move" {
+		t.Errorf("moving a missing value: err = %v, want /providers/z: nothing to move", err)
 	}
 }
 
@@ -245,5 +252,30 @@ func TestConvertTOML(t *testing.T) {
 	}
 	if again, _ := os.ReadFile(dst); string(again) != string(data) {
 		t.Error("destination replaced")
+	}
+}
+
+// TestConvertTOMLFix checks that the fix function changes the converted
+// file, and that its error stops the conversion without writing it.
+func TestConvertTOMLFix(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "config.toml"), filepath.Join(dir, "config.jsonc")
+	if err := os.WriteFile(src, []byte("theme = \"nord\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fail := func([]byte) ([]byte, error) { return nil, errors.New("no models") }
+	if ok, err := ConvertTOML(src, dst, fail); ok || err == nil || err.Error() != "convert "+src+": no models" {
+		t.Fatalf("failing fix: %v, %v", ok, err)
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatalf("a failed conversion wrote %s: %v", dst, err)
+	}
+	fix := func(b []byte) ([]byte, error) { return []byte("{\"theme\": \"dracula\"}\n"), nil }
+	if ok, err := ConvertTOML(src, dst, fix); !ok || err != nil {
+		t.Fatalf("convert: %v, %v", ok, err)
+	}
+	want := "// Converted from config.toml, which Rho no longer reads.\n// Comments in that file were not carried over.\n{\"theme\": \"dracula\"}\n"
+	if got, _ := os.ReadFile(dst); string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

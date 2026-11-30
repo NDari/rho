@@ -66,3 +66,16 @@ func TestInstall(t *testing.T) {
 		t.Errorf("second install = %q, %v", again, err)
 	}
 }
+
+// TestExamplesAreFiles checks that Examples lists only files, each of
+// which Read returns.
+func TestExamplesAreFiles(t *testing.T) {
+	for _, p := range Examples() {
+		if !strings.HasPrefix(p, "examples/") {
+			t.Errorf("%s is not under examples/", p)
+		}
+		if _, err := Read(p); err != nil {
+			t.Errorf("Examples lists %s, which does not read: %v", p, err)
+		}
+	}
+}

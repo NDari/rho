@@ -60,3 +60,15 @@ func TestUnavailable(t *testing.T) {
 		t.Fatal("Stored with an unavailable keychain")
 	}
 }
+
+// TestErrorsDoNotShowTheKey checks that a failing keychain's errors name
+// the account but never the key.
+func TestErrorsDoNotShowTheKey(t *testing.T) {
+	UseFailing(errors.New("no session bus"))
+	defer UseMemory()
+	err := Set("openrouter", "sk-secret-value")
+	want := `system keychain (account "openrouter"): no session bus`
+	if err == nil || err.Error() != want {
+		t.Errorf("Set: err = %v, want %s", err, want)
+	}
+}
