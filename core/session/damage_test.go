@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NDari/rho/core/provider"
 )
@@ -160,6 +161,15 @@ func TestOpenDamagedFiles(t *testing.T) {
 		{
 			name:     "unreadable line in the middle",
 			data:     join(lines[0], lines[1], lines[2], "{not json\n", join(lines[4:]...)),
+			entries:  len(entries) - 1,
+			problems: []string{"line 4: skipped an unreadable entry", "missing earlier messages"},
+			context:  -1,
+		},
+		{
+			// The joined entry is valid JSON but not a valid entry, so it
+			// is not taken for the recovered one.
+			name:     "partial entry joined to a broken one",
+			data:     join(lines[0], lines[1], lines[2], torn+`{"id":"zz","type":"message","ts":"yesterday"}`+"\n", join(lines[4:]...)),
 			entries:  len(entries) - 1,
 			problems: []string{"line 4: skipped an unreadable entry", "missing earlier messages"},
 			context:  -1,
@@ -331,5 +341,70 @@ func TestPathToAndLabels(t *testing.T) {
 	}
 	if e, ok := s.Get(entries[7].ID); !ok || e.Parent != entries[1].ID {
 		t.Errorf("branch entry = %+v, %v", e, ok)
+	}
+}
+
+// writeEntries writes entries as a session file, one JSON line each.
+func writeEntries(t *testing.T, entries ...Entry) string {
+	t.Helper()
+	var b strings.Builder
+	for _, e := range entries {
+		data, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(data)
+		b.WriteByte('\n')
+	}
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(p, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func textEntry(id, parent, text string) Entry {
+	m := provider.UserText(text)
+	return Entry{ID: id, Parent: parent, Type: TypeMessage, Message: &m}
+}
+
+// TestParentCycle opens a file whose entries are each other's parents
+// (only possible in a damaged or hand-edited file) without hanging.
+func TestParentCycle(t *testing.T) {
+	p := writeEntries(t,
+		Entry{ID: "h", Type: TypeHeader, Version: FormatVersion},
+		textEntry("a", "b", "first"),
+		textEntry("b", "a", "second"),
+	)
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan []string, 1)
+	go func() { done <- texts(s.BuildContext()) }()
+	select {
+	case got := <-done:
+		if !equal(got, []string{"first", "second"}) {
+			t.Errorf("context = %v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("BuildContext did not return on a parent cycle")
+	}
+}
+
+// TestSecondHeaderIgnored keeps the first header when another header-type
+// line appears later in the file.
+func TestSecondHeaderIgnored(t *testing.T) {
+	p := writeEntries(t,
+		Entry{ID: "h1", Type: TypeHeader, Version: FormatVersion, Cwd: "/first"},
+		textEntry("a", "", "hello"),
+		Entry{ID: "h2", Type: TypeHeader, Version: FormatVersion, Cwd: "/second"},
+	)
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ID() != "h1" || s.Header().Cwd != "/first" {
+		t.Errorf("header = %+v, want h1 in /first", s.Header())
 	}
 }

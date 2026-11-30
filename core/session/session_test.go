@@ -184,3 +184,118 @@ func TestEncodeCwd(t *testing.T) {
 		t.Errorf("EncodeCwd = %q", got)
 	}
 }
+
+// TestUnknownTargetsAreRefused keeps checkouts and labels from pointing at
+// entries that do not exist, and writes nothing for them.
+func TestUnknownTargetsAreRefused(t *testing.T) {
+	s := New(t.TempDir(), "/w", "test")
+	u := appendText(t, s, provider.RoleUser, "u1")
+	tests := []struct {
+		name string
+		e    Entry
+		ok   bool
+	}{
+		{"checkout unknown", Entry{Type: TypeCheckout, Target: "nope"}, false},
+		{"label unknown", Entry{Type: TypeLabel, Target: "nope", Label: "x"}, false},
+		{"checkout known", Entry{Type: TypeCheckout, Target: u.ID}, true},
+		{"label known", Entry{Type: TypeLabel, Target: u.ID, Label: "x"}, true},
+		{"checkout before the first entry", Entry{Type: TypeCheckout, Target: ""}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := len(s.Entries())
+			_, err := s.Append(tt.e)
+			if (err == nil) != tt.ok {
+				t.Fatalf("err = %v, want ok %v", err, tt.ok)
+			}
+			want := before
+			if tt.ok {
+				want++
+			}
+			if got := len(s.Entries()); got != want {
+				t.Errorf("entries = %d, want %d", got, want)
+			}
+		})
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// u1 plus the three accepted entries.
+	if got := len(r.Entries()); got != 4 {
+		t.Errorf("entries on disk = %d, want 4", got)
+	}
+}
+
+func TestClose(t *testing.T) {
+	t.Run("never written", func(t *testing.T) {
+		s := New(t.TempDir(), "/w", "test")
+		if err := s.Close(); err != nil {
+			t.Errorf("Close = %v", err)
+		}
+		if _, err := os.Stat(s.Path()); !os.IsNotExist(err) {
+			t.Errorf("file exists after closing an empty session: %v", err)
+		}
+	})
+	t.Run("in memory", func(t *testing.T) {
+		s := New("", "/w", "test")
+		appendText(t, s, provider.RoleUser, "u")
+		if err := s.Close(); err != nil {
+			t.Errorf("Close = %v", err)
+		}
+	})
+	t.Run("twice", func(t *testing.T) {
+		s := New(t.TempDir(), "/w", "test")
+		appendText(t, s, provider.RoleUser, "u")
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Close(); err != nil {
+			t.Errorf("second Close = %v", err)
+		}
+		// Appending after Close reopens the file.
+		appendText(t, s, provider.RoleUser, "again")
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Open(s.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := texts(r.BuildContext()); !equal(got, []string{"u", "again"}) {
+			t.Errorf("context = %v", got)
+		}
+	})
+}
+
+func TestChildren(t *testing.T) {
+	s := New("", "/w", "test")
+	u1 := appendText(t, s, provider.RoleUser, "u1")
+	a1 := appendText(t, s, provider.RoleAssistant, "a1")
+	if err := s.Checkout(u1.ID); err != nil {
+		t.Fatal(err)
+	}
+	a2 := appendText(t, s, provider.RoleAssistant, "a2")
+	if _, err := s.Append(Entry{Type: TypeLabel, Target: u1.ID, Label: "l"}); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(es []Entry) []string {
+		var out []string
+		for _, e := range es {
+			out = append(out, e.ID)
+		}
+		return out
+	}
+	if got := ids(s.Children(u1.ID)); !equal(got, []string{a1.ID, a2.ID}) {
+		t.Errorf("children of u1 = %v, want %v", got, []string{a1.ID, a2.ID})
+	}
+	if got := ids(s.Children("")); !equal(got, []string{u1.ID}) {
+		t.Errorf("root children = %v, want %v", got, []string{u1.ID})
+	}
+	if got := s.Children(a1.ID); len(got) != 0 {
+		t.Errorf("children of a leaf = %v", ids(got))
+	}
+}
