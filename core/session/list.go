@@ -88,7 +88,14 @@ func Summarize(path string) (Info, error) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1024*1024), 256*1024*1024)
 	first := true
-	var label string
+	// labels holds each entry's current label and when it was set; the
+	// title is the most recently set label still in place.
+	type setLabel struct {
+		text string
+		seq  int
+	}
+	labels := map[string]setLabel{}
+	seq := 0
 	for sc.Scan() {
 		var e Entry
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
@@ -116,13 +123,19 @@ func Summarize(path string) (Info, error) {
 		case TypeModelChange:
 			info.Model = e.Model
 		case TypeLabel:
-			if e.Label != "" && label == "" {
-				label = e.Label
+			if e.Label == "" {
+				delete(labels, e.Target)
+			} else {
+				seq++
+				labels[e.Target] = setLabel{e.Label, seq}
 			}
 		}
 	}
-	if label != "" {
-		info.Title = label
+	latest := 0
+	for _, l := range labels {
+		if l.seq > latest {
+			latest, info.Title = l.seq, l.text
+		}
 	}
 	if info.Title == "" {
 		info.Title = "(empty)"

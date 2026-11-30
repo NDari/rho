@@ -644,14 +644,14 @@ func (b *Bridge) Themes() Themes {
 		return def
 	}
 	out := Themes{
-		Theme:    theme.System,
-		Dark:     name(cfg.ThemeDark, theme.DefaultDark),
-		Light:    name(cfg.ThemeLight, theme.DefaultLight),
-		Warnings: warnings,
+		Theme: theme.System,
+		Dark:  name(cfg.ThemeDark, theme.DefaultDark),
+		Light: name(cfg.ThemeLight, theme.DefaultLight),
 	}
 	if cfg.Theme != "" && cfg.Theme != theme.System {
 		out.Theme = name(cfg.Theme, theme.System)
 	}
+	out.Warnings = warnings // after every name check, which may add one
 	for _, n := range set.Names() {
 		t, _ := set.Get(n)
 		out.Themes = append(out.Themes, ThemeInfo{Name: n, Dark: t.IsDark(), Vars: t.CSSVars()})

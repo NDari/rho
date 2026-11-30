@@ -795,7 +795,6 @@ func TestThemeSettingsNamingNoTheme(t *testing.T) {
 }
 
 func TestUnknownThemeWarns(t *testing.T) {
-	t.Skip("bug: Themes copies the warnings into its result before checking the theme setting, so an unknown theme gives no warning")
 	b, _ := newConfiguredBridge(t, map[string]string{
 		"config.jsonc": `{"theme": "missing"}`,
 	})

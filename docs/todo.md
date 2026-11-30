@@ -267,7 +267,7 @@ A profile is a named bundle of system prompt, allowed tools, context rules, skil
 
 ## 4. Known bugs
 
-Found while strengthening the tests (2026-11-29); 1 to 5, 9 and 10 are fixed. A skipped test whose skip message starts with "bug:" marks one of the open ones; removing the skip turns it into the regression test.
+Found while strengthening the tests (2026-11-29); 1 to 10 are fixed.
 
 To decide first:
 
@@ -279,9 +279,9 @@ Smaller:
 
 4. **Fixed: Anthropic: a tool whose schema was only `{"type":"object"}` was sent without `input_schema`.** `toolParam` now always sets the schema's type, so the SDK never leaves it out.
 5. **Fixed: XML tool calls: a `NaN` or `inf` number wiped all arguments.** Such a value is now kept as text for the tool to reject, and arguments that can't be encoded set `ArgsError` instead of becoming `{}` silently.
-6. **GUI: an unknown `theme` value gives no warning** (`Bridge.Themes`): the warning is appended after `out` was built. Set `out.Warnings` after the theme check. Test: `TestUnknownThemeWarns`.
-7. **Template descriptions can be cut inside a character** (`firstLine` in `core/prompt/templates.go` cuts at byte 80), giving invalid UTF-8 in the command menu.
-8. **Resume titles keep a removed label** (`session.Summarize` uses the first label ever set, even after it was removed or replaced).
+6. **Fixed: GUI: an unknown `theme` value gave no warning** (`Bridge.Themes` built its result before the theme check added the warning).
+7. **Fixed: template descriptions could be cut inside a character** (`firstLine` cut at byte 80); it now cuts after 80 characters.
+8. **Fixed: resume titles kept a removed label** (`session.Summarize` used the first label ever set). The title is now the most recently set label still in place, else the first user message.
 9. **Fixed: the bash truncation note could read "showing the last 1 lines of 0"** when the output had no final newline. The last line now counts, the note says "1 line", and output without a final newline no longer keeps one line over the limit.
 10. **Fixed: the Responses adapter dropped images in tool results silently** when images are unsupported. It now writes the same placeholder as Chat Completions.
 11. **The extension crash notice can quote Rho's own log line** ("before_tool_call: connection closed") rather than only the extension's stderr, as docs/extensions.md says.

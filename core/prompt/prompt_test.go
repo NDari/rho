@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/provider"
@@ -415,6 +416,24 @@ func TestSplitArgs(t *testing.T) {
 	for _, tt := range tests {
 		if got := SplitArgs(tt.in); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("SplitArgs(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+// TestFirstLineCutsAtACharacter checks that a long template description
+// is cut after 80 characters, never inside one.
+func TestFirstLineCutsAtACharacter(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"# Short\nmore", "Short"},
+		{strings.Repeat("a", 80), strings.Repeat("a", 80)},
+		{strings.Repeat("a", 81), strings.Repeat("a", 80) + "\u2026"},
+		{strings.Repeat("é", 81), strings.Repeat("é", 80) + "\u2026"},
+		{strings.Repeat("a", 79) + "日本", strings.Repeat("a", 79) + "日\u2026"},
+	}
+	for _, tt := range tests {
+		got := firstLine(tt.in)
+		if got != tt.want || !utf8.ValidString(got) {
+			t.Errorf("firstLine(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
 }

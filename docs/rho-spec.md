@@ -269,7 +269,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
 
 ### 7.5 Operations
 - **Continue** (`rho -c`): reopen the most recent session for this cwd at its current leaf.
-- **Resume** (`rho -r` or `/resume`): pick from a list (title = first user message or label; shows date, model, size).
+- **Resume** (`rho -r` or `/resume`): pick from a list (title = the most recently set label still in place, else the first user message; shows date, model, size).
 - **Rewind** (`/rewind`): pick an earlier entry; append `checkout`. Conversation only: show a clear banner that files on disk are **not** reverted.
 - **Fork** (`/fork`): create a **new session file** starting from a chosen entry (copies the path), so both sessions continue independently.
 - **Tree** (`/tree`): navigate all branches, check out any entry, add labels.

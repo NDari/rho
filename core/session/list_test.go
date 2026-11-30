@@ -67,6 +67,38 @@ func TestSummarize(t *testing.T) {
 			messages: 1,
 		},
 		{
+			name: "a removed label is not the title",
+			build: func(t *testing.T, s *Session) {
+				e := appendText(t, s, provider.RoleUser, "question")
+				label(t, s, e.ID, "named")
+				label(t, s, e.ID, "")
+			},
+			title:    "question",
+			messages: 1,
+		},
+		{
+			name: "a replaced label gives the new one",
+			build: func(t *testing.T, s *Session) {
+				e := appendText(t, s, provider.RoleUser, "question")
+				label(t, s, e.ID, "old")
+				label(t, s, e.ID, "new")
+			},
+			title:    "new",
+			messages: 1,
+		},
+		{
+			name: "the latest label still set is the title",
+			build: func(t *testing.T, s *Session) {
+				a := appendText(t, s, provider.RoleUser, "first")
+				b := appendText(t, s, provider.RoleUser, "second")
+				label(t, s, a.ID, "on first")
+				label(t, s, b.ID, "on second")
+				label(t, s, b.ID, "")
+			},
+			title:    "on first",
+			messages: 2,
+		},
+		{
 			name: "message entry without a message",
 			build: func(t *testing.T, s *Session) {
 				if _, err := s.Append(Entry{Type: TypeMessage}); err != nil {
@@ -216,5 +248,13 @@ func TestListMissingAndEmptyDir(t *testing.T) {
 				t.Errorf("Latest = %q, %v; want empty and no error", latest, err)
 			}
 		})
+	}
+}
+
+// label sets (or with "" removes) the label of entry id.
+func label(t *testing.T, s *Session, id, text string) {
+	t.Helper()
+	if _, err := s.Append(Entry{Type: TypeLabel, Target: id, Label: text}); err != nil {
+		t.Fatal(err)
 	}
 }
