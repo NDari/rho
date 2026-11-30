@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/config"
+	"github.com/NDari/rho/core/provider/fake"
 	"github.com/NDari/rho/core/update"
 )
 
@@ -100,4 +102,74 @@ func TestUpdates(t *testing.T) {
 	if !slices.Equal(restarted, []string{b.State().SessionPath, dir}) {
 		t.Errorf("restart args = %q", restarted)
 	}
+}
+
+// checkedChecker is a checker for version current that checked a moment
+// ago and found nothing, so the check EnableUpdates starts does not ask
+// the server or write its state while the test runs.
+func checkedChecker(t *testing.T, current, api string) *update.Checker {
+	t.Helper()
+	home := t.TempDir()
+	state := fmt.Sprintf(`{"checked": %q, "latest": ""}`, time.Now().Format(time.RFC3339Nano))
+	if err := os.WriteFile(filepath.Join(home, update.CLI.State), []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return &update.Checker{Current: update.Current{Version: current, Method: update.Archive}, Home: home, API: api}
+}
+
+func TestUpdatesTurnedOff(t *testing.T) {
+	b, _ := newTestBridge(t)
+	if got := b.UpdateAvailable(); got != "" {
+		t.Errorf("UpdateAvailable = %q", got)
+	}
+	if _, err := b.InstallUpdate(); err == nil || err.Error() != "updates are turned off" {
+		t.Errorf("InstallUpdate: %v", err)
+	}
+	if err := b.Restart(); err == nil || err.Error() != "no update is installed" {
+		t.Errorf("Restart: %v", err)
+	}
+}
+
+func TestInstallUpdateWhenCurrent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name": "v0.2.0", "assets": []}`))
+	}))
+	t.Cleanup(srv.Close)
+	b, _ := newTestBridge(t)
+	EnableUpdates(b, Updater{
+		Checker: checkedChecker(t, "0.2.0", srv.URL),
+		Restart: func(update.Result, []string) { t.Error("restarted") },
+		Args:    func(dir, session string) []string { return nil },
+	})
+	if _, err := b.InstallUpdate(); err == nil || err.Error() != "version 0.2.0 is already the latest" {
+		t.Errorf("InstallUpdate: %v", err)
+	}
+}
+
+func TestUpdateWaitsForTheAgent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name": "v9.9.9", "assets": []}`))
+	}))
+	t.Cleanup(srv.Close)
+	b, h := newTestBridge(t, fake.Step{Wait: true})
+	restarted := false
+	EnableUpdates(b, Updater{
+		Checker: checkedChecker(t, "0.1.0", srv.URL),
+		Restart: func(update.Result, []string) { restarted = true },
+		Args:    func(dir, session string) []string { return nil },
+	})
+	if err := b.Send("start", false); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "turn_start")
+	const busy = "the agent is working; wait for it to finish or cancel it first"
+	if _, err := b.InstallUpdate(); err == nil || err.Error() != busy {
+		t.Errorf("InstallUpdate while busy: %v", err)
+	}
+	b.upd.installed = &update.Result{Version: "9.9.9"}
+	if err := b.Restart(); err == nil || err.Error() != busy || restarted {
+		t.Errorf("Restart while busy: %v (restarted %v)", err, restarted)
+	}
+	b.Cancel()
+	h.waitFor(t, "turn_end")
 }
