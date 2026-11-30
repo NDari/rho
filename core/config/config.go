@@ -445,10 +445,11 @@ func load(p Paths, read func(string) ([]byte, error)) (Config, []string, error) 
 }
 
 // restrictedProjectKeys may only be set in the global config, so a cloned
-// repository can't redirect API keys, run commands or turn tools back on.
-// A project may add models to a configured provider, but not change the
-// provider itself.
-var restrictedProjectKeys = []string{"bash.shell", "tools.enabled", "approval.allow_tools"}
+// repository can't redirect API keys, run commands, turn tools back on,
+// silence update checks or remap keys. A project may add models to a
+// configured provider, but not change the provider itself or redefine a
+// model the global config defines.
+var restrictedProjectKeys = []string{"bash.shell", "tools.enabled", "approval.allow_tools", "update_check", "tui.keybindings"}
 
 func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]string) error {
 	var file Config
@@ -528,6 +529,10 @@ func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]
 					return fmt.Errorf("%s: model %q is listed under both provider %q and provider %q", path, m.ID, prev, n)
 				}
 				listed[m.ID] = n
+				if project && slices.ContainsFunc(cfg.Models, func(g Model) bool { return g.ID == m.ID }) {
+					*warnings = append(*warnings, fmt.Sprintf("%s: model %q is defined in the global config, and a project config can add models but not redefine them; ignored", path, m.ID))
+					continue
+				}
 				m.Provider = n
 				cfg.Models = upsertModel(cfg.Models, m)
 			}
@@ -537,7 +542,14 @@ func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]
 		cfg.Bash.Timeout = file.Bash.Timeout
 	}
 	if defined("bash", "max_timeout") {
-		cfg.Bash.MaxTimeout = file.Bash.MaxTimeout
+		// A project may lower the longest timeout, never raise it (0 or
+		// less means no limit).
+		cur, next := cfg.Bash.MaxTimeout, file.Bash.MaxTimeout
+		if project && cur > 0 && (next <= 0 || next > cur) {
+			*warnings = append(*warnings, fmt.Sprintf("%s: bash.max_timeout %d would raise the limit of %d; a project config can only lower it, so it is ignored", path, next, cur))
+		} else {
+			cfg.Bash.MaxTimeout = next
+		}
 	}
 	if defined("bash", "shell") {
 		cfg.Bash.Shell = file.Bash.Shell

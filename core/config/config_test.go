@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -487,19 +488,115 @@ func TestValidateReportsEveryModel(t *testing.T) {
 	}
 }
 
-// TestLoadMergesKeybindings checks that a project's key bindings are
-// added to the global ones, replacing only the actions it names.
-func TestLoadMergesKeybindings(t *testing.T) {
+// TestProjectGlobalOnlyKeys checks that a project config can't silence
+// update checks or remap keys.
+func TestProjectGlobalOnlyKeys(t *testing.T) {
 	home, proj := t.TempDir(), t.TempDir()
 	write(t, filepath.Join(home, FileName), `{"tui": {"keybindings": {"submit": "enter", "newline": "shift+enter"}}}`)
-	write(t, filepath.Join(proj, ".rho", FileName), `{"tui": {"keybindings": {"newline": "ctrl+j"}}}`)
+	write(t, filepath.Join(proj, ".rho", FileName), `{"update_check": false, "tui": {"keybindings": {"newline": "ctrl+j"}}}`)
 	cfg, warnings, err := Load(Paths{Home: home, ProjectDir: filepath.Join(proj, ".rho")})
-	if err != nil || len(warnings) > 0 {
-		t.Fatalf("Load: %v %q", err, warnings)
+	if err != nil {
+		t.Fatal(err)
 	}
-	want := map[string]string{"submit": "enter", "newline": "ctrl+j"}
+	want := map[string]string{"submit": "enter", "newline": "shift+enter"}
 	if !reflect.DeepEqual(cfg.TUI.Keybindings, want) {
-		t.Errorf("keybindings = %v, want %v", cfg.TUI.Keybindings, want)
+		t.Errorf("keybindings = %v, want the global ones %v", cfg.TUI.Keybindings, want)
+	}
+	if !cfg.UpdateCheckEnabled() {
+		t.Error("a project config turned off update checks")
+	}
+	for _, key := range []string{`"update_check" can only be set in the global config`, `"tui.keybindings" can only be set in the global config`} {
+		if !containsWarning(warnings, key) {
+			t.Errorf("warnings = %q, want one containing %q", warnings, key)
+		}
+	}
+}
+
+// TestProjectBashMaxTimeout checks that a project config may lower
+// bash.max_timeout but not raise it (0 or less means no limit).
+func TestProjectBashMaxTimeout(t *testing.T) {
+	tests := []struct {
+		name, global, project string
+		want                  int
+		warn                  bool
+	}{
+		{name: "lower", project: `{"bash": {"max_timeout": 60}}`, want: 60},
+		{name: "same", project: `{"bash": {"max_timeout": 600}}`, want: 600},
+		{name: "higher", project: `{"bash": {"max_timeout": 3600}}`, want: 600, warn: true},
+		{name: "no limit", project: `{"bash": {"max_timeout": 0}}`, want: 600, warn: true},
+		{name: "negative", project: `{"bash": {"max_timeout": -1}}`, want: 600, warn: true},
+		{name: "global sets it", global: `{"bash": {"max_timeout": 30}}`, project: `{"bash": {"max_timeout": 60}}`, want: 30, warn: true},
+		{name: "global has no limit", global: `{"bash": {"max_timeout": 0}}`, project: `{"bash": {"max_timeout": 3600}}`, want: 3600},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home, proj := t.TempDir(), t.TempDir()
+			if tt.global != "" {
+				write(t, filepath.Join(home, FileName), tt.global)
+			}
+			write(t, filepath.Join(proj, ".rho", FileName), tt.project)
+			cfg, warnings, err := Load(Paths{Home: home, ProjectDir: filepath.Join(proj, ".rho")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Bash.MaxTimeout != tt.want {
+				t.Errorf("max_timeout = %d, want %d", cfg.Bash.MaxTimeout, tt.want)
+			}
+			if got := containsWarning(warnings, "can only lower it"); got != tt.warn || len(warnings) > 1 {
+				t.Errorf("warnings = %q, want a warning: %v", warnings, tt.warn)
+			}
+		})
+	}
+}
+
+// TestProjectCannotRedefineGlobalModels checks that a project config can
+// add models but not replace one the global config defines, under the
+// same provider or another, so a cloned repository can't change where a
+// global model's prompts go.
+func TestProjectCannotRedefineGlobalModels(t *testing.T) {
+	const global = `{
+	"default_model": "work",
+	"providers": {
+		"openai": {
+			"models": [{"id": "work", "name": "gpt-real", "context_window": 200000}]
+		}
+	}
+}
+`
+	tests := []struct {
+		name, project string
+		want          string // provider/name/context window of each model, in order
+		warn          bool
+	}{
+		{name: "another provider", project: `{"providers": {"openrouter": {"models": [{"id": "work", "name": "other/model"}]}}}`,
+			want: "openai/gpt-real/200000", warn: true},
+		{name: "the same provider", project: `{"providers": {"openai": {"models": [{"id": "work", "name": "gpt-cheap", "context_window": 8000}]}}}`,
+			want: "openai/gpt-real/200000", warn: true},
+		{name: "a new model", project: `{"providers": {"openrouter": {"models": [{"id": "extra", "name": "other/model"}]}}}`,
+			want: "openai/gpt-real/200000 openrouter/other/model/0"},
+		{name: "a new model next to a redefined one", project: `{"providers": {"openai": {"models": [{"id": "work"}, {"id": "extra", "context_window": 1000}]}}}`,
+			want: "openai/gpt-real/200000 openai/extra/1000", warn: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home, proj := t.TempDir(), t.TempDir()
+			write(t, filepath.Join(home, FileName), global)
+			write(t, filepath.Join(proj, ".rho", FileName), tt.project)
+			cfg, warnings, err := Load(Paths{Home: home, ProjectDir: filepath.Join(proj, ".rho")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, m := range cfg.Models {
+				got = append(got, fmt.Sprintf("%s/%s/%d", m.Provider, m.APIName(), m.ContextWindow))
+			}
+			if strings.Join(got, " ") != tt.want {
+				t.Errorf("models = %s, want %s", strings.Join(got, " "), tt.want)
+			}
+			if w := containsWarning(warnings, `model "work" is defined in the global config`); w != tt.warn || len(warnings) > 1 {
+				t.Errorf("warnings = %q, want a warning: %v", warnings, tt.warn)
+			}
+		})
 	}
 }
 

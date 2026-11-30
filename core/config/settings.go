@@ -356,7 +356,8 @@ func (p Paths) readProject() (Config, jsonc.Meta, bool) {
 }
 
 // ProjectSets reports whether the project config sets key (for a
-// per-model setting, defines the model at all), which then overrides the
+// per-model setting, defines a model the global config does not, since a
+// project can't redefine a global model), which then overrides the
 // global value.
 func (p Paths) ProjectSets(s Setting, model string) bool {
 	c, md, ok := p.readProject()
@@ -364,8 +365,17 @@ func (p Paths) ProjectSets(s Setting, model string) bool {
 		return false
 	}
 	if s.PerModel {
-		_, i := c.findModel(model)
-		return i >= 0
+		if _, i := c.findModel(model); i < 0 {
+			return false
+		}
+		var global Config
+		if data, err := os.ReadFile(p.GlobalFile()); err == nil {
+			if _, err := jsonc.Decode(data, &global); err == nil {
+				_, i := global.findModel(model)
+				return i < 0
+			}
+		}
+		return true
 	}
 	return md.IsDefined(strings.Split(s.Key, ".")...)
 }

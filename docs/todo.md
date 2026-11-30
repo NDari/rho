@@ -267,11 +267,11 @@ A profile is a named bundle of system prompt, allowed tools, context rules, skil
 
 ## 4. Known bugs
 
-Found while strengthening the tests (2026-11-29); none fixed yet. A skipped test whose skip message starts with "bug:" marks four of them; removing the skip turns it into the regression test.
+Found while strengthening the tests (2026-11-29); the first is fixed. A skipped test whose skip message starts with "bug:" marks four of them; removing the skip turns it into the regression test.
 
 To decide first:
 
-1. **A project config can replace a global model.** Listing a global model's id under another configured provider (`upsertModel` across files; `listed` only checks one file) silently redirects it: a global `default_model: "work"` under `openai` becomes `openrouter/other/model`, with the context window reset. A cloned repository can change where prompts go. Should a project be able to override a global model id, or only add new ones?
+1. **Fixed: a project config could replace a global model.** Listing a global model's id under another provider silently redirected it (`upsertModel` across files). A project config now can only add models with new ids; one that redefines a global model is ignored with a warning (spec §13).
 2. **Queued messages are lost when the editor has a draft** (`tui/model.go`, TurnEnd). On an answered turn, `TakeQueue()` empties the queue and the messages go nowhere when the editor is not empty. Append them to the draft, as the unanswered path does, or leave them queued.
 3. **An extension `Select` hangs when enter is pressed with no matching rows.** `picker.handleKey` closes without calling `onSelect`, and `Model.handleKey` assumes enter chose an item, so the extension gets no answer until its context ends. Test: `TestSelectEnterWithNoMatches`.
 

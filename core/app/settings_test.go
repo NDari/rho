@@ -162,8 +162,8 @@ func TestSetSetting(t *testing.T) {
 			wantSaved: true, wantFile: `"reasoning_effort": "low"`},
 		{name: "project sets the key too", project: `{"theme": "github-light"}`, key: "theme", value: "gruvbox-dark",
 			wantSaved: true, wantFile: `"theme": "gruvbox-dark"`, wantNote: "the project's .rho/config.jsonc also sets theme"},
-		{name: "project defines the model", global: modelEntry, project: modelEntry, key: "reasoning_effort", value: "medium",
-			wantSaved: true, wantNote: "the project's .rho/config.jsonc defines model openai/test-model"},
+		{name: "project redefines the global model", global: modelEntry, project: modelEntry, key: "reasoning_effort", value: "medium",
+			wantSaved: true, wantFile: `"reasoning_effort": "medium"`}, // the project's copy is ignored, so no note
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

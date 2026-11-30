@@ -1,6 +1,6 @@
 # Configuration
 
-Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys or run code: **providers and `bash.shell` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider or change one's other settings.
+Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check` and `tui.keybindings` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
 
 The files are JSONC: JSON that also allows `//` and `/* */` comments and trailing commas. Keys are case-sensitive, and Rho warns about a key it doesn't know.
 

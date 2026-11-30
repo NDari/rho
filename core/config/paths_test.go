@@ -255,6 +255,7 @@ func TestProjectSetsAndDisables(t *testing.T) {
 `
 	tests := []struct {
 		name      string
+		global    string // "" writes no global config
 		project   string // "" writes no project config
 		noProject bool
 		key       string
@@ -263,19 +264,23 @@ func TestProjectSetsAndDisables(t *testing.T) {
 		disables  string
 		wantDis   bool
 	}{
-		{"top-level key", project, false, "theme", "local", true, "noisy", true},
-		{"nested key", project, false, "compaction.reserve", "local", true, "other", false},
-		{"key not in the project", project, false, "max_retries", "local", false, "noisy", true},
-		{"per-model setting for a defined model", project, false, "reasoning_effort", "local", true, "", false},
-		{"per-model setting for another model", project, false, "reasoning_effort", "remote", false, "", false},
-		{"project files ignored", project, true, "theme", "local", false, "noisy", false},
-		{"no project config", "", false, "theme", "local", false, "noisy", false},
-		{"unparsable project config", `{"theme": }`, false, "theme", "local", false, "noisy", false},
+		{"top-level key", "", project, false, "theme", "local", true, "noisy", true},
+		{"nested key", "", project, false, "compaction.reserve", "local", true, "other", false},
+		{"key not in the project", "", project, false, "max_retries", "local", false, "noisy", true},
+		{"per-model setting for a defined model", "", project, false, "reasoning_effort", "local", true, "", false},
+		{"per-model setting for a model the global config defines", `{"providers": {"openai": {"models": [{"id": "local"}]}}}`, project, false, "reasoning_effort", "local", false, "", false},
+		{"per-model setting for another model", "", project, false, "reasoning_effort", "remote", false, "", false},
+		{"project files ignored", "", project, true, "theme", "local", false, "noisy", false},
+		{"no project config", "", "", false, "theme", "local", false, "noisy", false},
+		{"unparsable project config", "", `{"theme": }`, false, "theme", "local", false, "noisy", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			p := Paths{Home: t.TempDir(), Cwd: root, ProjectRoot: root, ProjectDir: filepath.Join(root, ".rho"), NoProject: tc.noProject}
+			if tc.global != "" {
+				write(t, p.GlobalFile(), tc.global)
+			}
 			if tc.project != "" {
 				write(t, filepath.Join(p.ProjectDir, FileName), tc.project)
 			}

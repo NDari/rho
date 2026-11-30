@@ -52,7 +52,7 @@ var FileFields = []Field{
 		Description: "The model for new sessions. Without one, Rho uses the first model of the first provider by name."},
 	{Key: "max_retries", Label: "Retries", Kind: "int", Section: "General",
 		Description: "How many times to retry a request after a rate limit, server error or dropped connection."},
-	{Key: "update_check", Label: "Check for updates", Kind: "bool", Section: "General", Default: true,
+	{Key: "update_check", Label: "Check for updates", Kind: "bool", Section: "General", GlobalOnly: true, Default: true,
 		Description: "Look for a new Rho release once a day."},
 
 	{Key: "theme", Label: "Theme", Kind: "choice", Section: "Appearance",
@@ -72,7 +72,7 @@ var FileFields = []Field{
 	{Key: "bash.timeout", Label: "Bash timeout", Kind: "int", Section: "Tools",
 		Description: "The default timeout of a bash command, in seconds."},
 	{Key: "bash.max_timeout", Label: "Longest bash timeout", Kind: "int", Section: "Tools",
-		Description: "The longest timeout the model may ask for, in seconds."},
+		Description: "The longest timeout the model may ask for, in seconds. A project config may lower it, not raise it."},
 	{Key: "approval.mode", Label: "Approval", Kind: "choice", Section: "Tools", Choices: ApprovalModes,
 		Description: "When to ask before a tool call runs. auto asks before every bash command, edits outside the project and extension tools that are not read-only; strict also before reads and edits inside the project; off never asks. Not a sandbox: an allowed command can do anything you can."},
 	{Key: "approval.allow_tools", Label: "Tools that never ask", Kind: "list", Section: "Tools", GlobalOnly: true,
