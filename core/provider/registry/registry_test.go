@@ -219,6 +219,7 @@ func TestSetConfigDropsRemoved(t *testing.T) {
 func TestProviderSettingsApplied(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	srv := replay.New(replay.Reply{Body: replay.Recording("llamacpp_chat_text.sse"), CutAt: 200, Stall: true})
 	defer srv.Close()
 	cfg := config.Defaults()

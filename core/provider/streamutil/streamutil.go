@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/NDari/rho/core/provider"
@@ -141,8 +140,13 @@ func ParseRetryAfter(h http.Header, now time.Time) time.Duration {
 // IsConnReset reports whether err is a connection the server closed, as
 // happens to a reused keep-alive connection.
 func IsConnReset(err error) bool {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, net.ErrClosed) {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) {
 		return true
+	}
+	for _, errno := range connResetErrnos {
+		if errors.Is(err, errno) {
+			return true
+		}
 	}
 	s := err.Error()
 	return strings.Contains(s, "connection reset") || strings.Contains(s, "server closed idle connection") ||

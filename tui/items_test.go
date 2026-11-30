@@ -17,7 +17,7 @@ import (
 func testRC(width int) *renderCtx {
 	return &renderCtx{width: width, theme: testTheme, st: newStyles(testTheme), md: newMarkdown(testTheme),
 		hl: newHighlighter(testTheme.Chroma), diff: &diffRenderer{theme: testTheme, hl: newHighlighter(testTheme.Chroma), st: newStyles(testTheme)},
-		spinner: "*", cwd: "/work"}
+		spinner: "*", cwd: filepath.FromSlash("/work")}
 }
 
 // plainLines is the text of lines without styling or trailing padding.
@@ -29,6 +29,25 @@ func plainLines(lines []string) string {
 	return strings.Join(out, "\n")
 }
 
+// osArgs gives tool arguments with their slash "path" in the platform's
+// form, as a model on that platform sends it.
+func osArgs(args string) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal([]byte(args), &m) != nil {
+		return json.RawMessage(args)
+	}
+	p, ok := m["path"].(string)
+	if !ok {
+		return json.RawMessage(args)
+	}
+	m["path"] = filepath.FromSlash(p)
+	out, err := json.Marshal(m)
+	if err != nil {
+		return json.RawMessage(args)
+	}
+	return out
+}
+
 // TestToolSummary checks the one-line summary of each tool's arguments
 // in its card header.
 func TestToolSummary(t *testing.T) {
@@ -36,13 +55,13 @@ func TestToolSummary(t *testing.T) {
 	tests := []struct {
 		name, args, want string
 	}{
-		{"read", `{"path":"/work/src/a.go"}`, "src/a.go"},
-		{"read", `{"path":"/work/src/a.go","offset":40}`, "src/a.go:40"},
+		{"read", `{"path":"/work/src/a.go"}`, filepath.FromSlash("src/a.go")},
+		{"read", `{"path":"/work/src/a.go","offset":40}`, filepath.FromSlash("src/a.go:40")},
 		{"read", `{"path":"/work/a.go","offset":0}`, "a.go"},
-		{"read", `{"path":"/elsewhere/a.go"}`, "/elsewhere/a.go"},
-		{"read", `{"path":"` + filepath.Join(home, "notes.md") + `"}`, "~/notes.md"},
+		{"read", `{"path":"/elsewhere/a.go"}`, filepath.FromSlash("/elsewhere/a.go")},
+		{"read", `{"path":"` + filepath.ToSlash(filepath.Join(home, "notes.md")) + `"}`, filepath.FromSlash("~/notes.md")},
 		{"write", `{"path":"/work/b.txt","content":"x"}`, "b.txt"},
-		{"edit", `{"path":"/workshop/c.txt"}`, "/workshop/c.txt"},
+		{"edit", `{"path":"/workshop/c.txt"}`, filepath.FromSlash("/workshop/c.txt")},
 		{"bash", `{"command":"go test ./..."}`, "go test ./..."},
 		{"bash", `{"command":"cd x\nmake"}`, "cd x …"},
 		{"bash", `{"command":"\nmake"}`, " …"},
@@ -55,8 +74,8 @@ func TestToolSummary(t *testing.T) {
 		{"deploy", ``, ""},
 	}
 	for _, tt := range tests {
-		ti := &toolItem{name: tt.name, args: json.RawMessage(tt.args)}
-		if got := ti.summary("/work"); got != tt.want {
+		ti := &toolItem{name: tt.name, args: osArgs(tt.args)}
+		if got := ti.summary(filepath.FromSlash("/work")); got != tt.want {
 			t.Errorf("%s %s: summary = %q, want %q", tt.name, tt.args, got, tt.want)
 		}
 	}
@@ -75,8 +94,8 @@ func TestToolCardHeader(t *testing.T) {
 		{"done", &toolItem{name: "ls", args: json.RawMessage(`{}`), duration: 250 * time.Millisecond, display: &events.Display{Summary: "3 entries"}}, "✓ ls . 3 entries · 250ms"},
 		{"failed bash", &toolItem{name: "bash", args: json.RawMessage(`{"command":"make"}`), isError: true, duration: 2500 * time.Millisecond, display: &events.Display{ExitCode: &code}}, "✗ bash make exit 2 · 2.5s"},
 		{"bash exit 0", &toolItem{name: "bash", args: json.RawMessage(`{"command":"true"}`), duration: 90 * time.Second, display: &events.Display{ExitCode: &zero}}, "✓ bash true 1m30s"},
-		{"diff", &toolItem{name: "edit", args: json.RawMessage(`{"path":"/work/a.go"}`), display: &events.Display{Diff: &events.Diff{Added: 3, Removed: 1}}}, "✓ edit a.go +3 -1"},
-		{"new file", &toolItem{name: "write", args: json.RawMessage(`{"path":"/work/n.go"}`), display: &events.Display{Diff: &events.Diff{NewFile: true, Added: 7}}}, "✓ write n.go new file, 7 lines"},
+		{"diff", &toolItem{name: "edit", args: osArgs(`{"path":"/work/a.go"}`), display: &events.Display{Diff: &events.Diff{Added: 3, Removed: 1}}}, "✓ edit a.go +3 -1"},
+		{"new file", &toolItem{name: "write", args: osArgs(`{"path":"/work/n.go"}`), display: &events.Display{Diff: &events.Diff{NewFile: true, Added: 7}}}, "✓ write n.go new file, 7 lines"},
 		{"running", &toolItem{name: "bash", args: json.RawMessage(`{"command":"sleep 9"}`), running: true, started: time.Now().Add(-3 * time.Second)}, "* bash sleep 9 3s"},
 		{"bash summary ignored", &toolItem{name: "bash", args: json.RawMessage(`{"command":"x"}`), display: &events.Display{Summary: "s"}}, "✓ bash x"},
 	}

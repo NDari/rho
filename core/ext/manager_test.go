@@ -290,7 +290,7 @@ func TestStart(t *testing.T) {
 	const tail = " with your permissions. Approve only if you trust this repository. (You will be asked again if it changes.)"
 	equalLines(t, "approval prompts", ui.asked, []string{
 		"Run project extension p1?|" + p1 + " runs a Go extension" + tail,
-		"Run project extension p2?|" + p2 + ` runs the command "python3 ` + p2 + `/main.py -v"` + tail,
+		"Run project extension p2?|" + p2 + " runs the command " + fmt.Sprintf("%q", "python3 "+p2+"/main.py -v") + tail,
 	})
 }
 
