@@ -74,6 +74,14 @@ func (r *rhoSide) handle(_ context.Context, method string, params json.RawMessag
 		}
 		return ext.ValueResult{Value: p.Options[len(p.Options)-1]}, nil
 	case "ui/input":
+		var p ext.InputParams
+		_ = json.Unmarshal(params, &p)
+		switch p.Title {
+		case "name?":
+			return ext.ValueResult{Value: "ada"}, nil
+		case "broken":
+			return nil, errors.New("no UI")
+		}
 		return ext.ValueResult{Cancelled: true}, nil
 	case "session/info":
 		return ext.SessionInfo{ID: "s1", Cwd: "/work", Model: "test-model", ContextWindow: 1000, Tools: []string{"read"}}, nil
@@ -304,9 +312,8 @@ func init() {
 	if !shout.ReadOnly || shout.Description != "Upper-case text" {
 		t.Errorf("shout = %+v", shout)
 	}
-	var schema map[string]any
-	if err := json.Unmarshal(shout.Parameters, &schema); err != nil || schema["type"] != "object" || schema["properties"] == nil {
-		t.Errorf("shout parameters = %s (%v)", shout.Parameters, err)
+	if got := string(shout.Parameters); got != `{"properties":{"text":{"type":"string"}},"type":"object"}` {
+		t.Errorf("shout parameters = %s", got)
 	}
 	// A tool without parameters still offers an object schema.
 	if got := string(res.Tools[1].Parameters); got != `{"type":"object","properties":{}}` {
@@ -549,6 +556,10 @@ func main() {
 		return rho.Response{Summary: "summary of " + fmt.Sprint(len(e.Transcript)) + " bytes"}
 	})
 	rho.On("before_request", func(e rho.Event) rho.Response {
+		// Changes nothing: the next handler still sees the tools offered.
+		return rho.Response{}
+	})
+	rho.On("before_request", func(e rho.Event) rho.Response {
 		msgs := append(e.Messages, map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "extra"}}})
 		return rho.Response{System: e.System + " +ext", Messages: msgs, Tools: e.Tools[:1]}
 	})
@@ -677,6 +688,10 @@ func main() {
 			add("select_err %q %v", v, ok)
 			v, ok = rho.UI.Input("name", "")
 			add("input %q %v", v, ok)
+			v, ok = rho.UI.Input("name?", "")
+			add("input_value %q %v", v, ok)
+			v, ok = rho.UI.Input("broken", "")
+			add("input_err %q %v", v, ok)
 			rho.UI.Status("busy")
 			add("supports %v %v %v", rho.Supports("before_request"), rho.Supports("agent/set_tools"), rho.Supports("hook/nope"))
 			rho.Log("probe ran")
@@ -703,6 +718,8 @@ func main() {
 		"select b true",
 		`select_err "" false`,
 		`input "" false`,
+		`input_value "ada" true`,
+		`input_err "" false`,
 		"supports true true false",
 	}
 	if !slices.Equal(lines, want) {
