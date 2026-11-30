@@ -1,6 +1,9 @@
 package provider
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCacheStatsAdd(t *testing.T) {
 	tests := []struct {
@@ -33,7 +36,7 @@ func TestCacheStatsAdd(t *testing.T) {
 			if s.Reported() != tt.reported {
 				t.Errorf("Reported() = %v, want %v", s.Reported(), tt.reported)
 			}
-			if got := s.Rate(); got < tt.rate-1e-9 || got > tt.rate+1e-9 {
+			if got := s.Rate(); math.IsNaN(got) || math.Abs(got-tt.rate) > 1e-9 {
 				t.Errorf("Rate() = %v, want %v", got, tt.rate)
 			}
 		})

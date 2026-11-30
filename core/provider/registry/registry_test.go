@@ -5,11 +5,20 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NDari/rho/core/config"
+	"github.com/NDari/rho/core/provider"
+	"github.com/NDari/rho/core/provider/anthropic"
 	"github.com/NDari/rho/core/provider/fake"
+	"github.com/NDari/rho/core/provider/openaicompat"
+	"github.com/NDari/rho/core/provider/ratelimit"
+	"github.com/NDari/rho/core/provider/replay"
 	"github.com/NDari/rho/core/secret"
 )
 
@@ -146,5 +155,84 @@ func TestKeychainKeySent(t *testing.T) {
 	}
 	if auth != "Bearer sk-keychain" {
 		t.Errorf("Authorization = %q", auth)
+	}
+}
+
+func TestGetBuildsByType(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Providers = map[string]config.Provider{
+		"chat":      {BaseURL: "http://localhost:9931/v1"},
+		"responses": {Type: config.ProviderOpenAIResponses, BaseURL: "http://localhost:9931/v1"},
+		"claude":    {Type: config.ProviderAnthropic, BaseURL: "http://localhost:9931"},
+		"rpm":       {BaseURL: "http://localhost:9931/v1", RequestsPerMinute: 10},
+		"tpm":       {BaseURL: "http://localhost:9931/v1", TokensPerMinute: 1000},
+		"odd":       {Type: "carrier-pigeon"},
+	}
+	r := New(cfg)
+	tests := []struct {
+		name string
+		want any
+	}{
+		{"chat", &openaicompat.Provider{}},
+		{"responses", &openaicompat.ResponsesProvider{}},
+		{"claude", &anthropic.Provider{}},
+		{"rpm", &ratelimit.Provider{}},
+		{"tpm", &ratelimit.Provider{}},
+	}
+	for _, tc := range tests {
+		p, err := r.Get(tc.name)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if reflect.TypeOf(p) != reflect.TypeOf(tc.want) || p.Name() != tc.name {
+			t.Errorf("%s: got %T named %q", tc.name, p, p.Name())
+		}
+		if again, _ := r.Get(tc.name); again != p {
+			t.Errorf("%s: built again instead of reused", tc.name)
+		}
+	}
+	if _, err := r.Get("odd"); err == nil || !strings.Contains(err.Error(), `unsupported type "carrier-pigeon"`) {
+		t.Errorf("odd: err = %v", err)
+	}
+	if _, err := r.Get("missing"); err == nil || !strings.Contains(err.Error(), `unknown provider "missing"`) {
+		t.Errorf("missing: err = %v", err)
+	}
+}
+
+func TestSetConfigDropsRemoved(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Providers["a"] = config.Provider{BaseURL: "http://a"}
+	r := New(cfg)
+	if _, err := r.Get("a"); err != nil {
+		t.Fatal(err)
+	}
+	next := config.Defaults()
+	delete(next.Providers, "a")
+	r.SetConfig(next)
+	if _, err := r.Get("a"); err == nil {
+		t.Error("a provider removed from the config is still served")
+	}
+}
+
+// TestProviderSettingsApplied checks settings registry passes on: the
+// idle timeout (in seconds) and a debug log path under ~.
+func TestProviderSettingsApplied(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	srv := replay.New(replay.Reply{Body: replay.Recording("llamacpp_chat_text.sse"), CutAt: 200, Stall: true})
+	defer srv.Close()
+	cfg := config.Defaults()
+	cfg.Providers["slow"] = config.Provider{BaseURL: srv.URL, StreamIdleTimeout: 1, DebugLog: "~/logs.jsonl"}
+	p, err := New(cfg).Get("slow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, err = p.Stream(context.Background(), provider.Request{Model: "m", Messages: []provider.Message{provider.UserText("hi")}}, func(provider.StreamEvent) {})
+	if err == nil || !strings.Contains(err.Error(), "no data from the server for 1s") || time.Since(start) > 30*time.Second {
+		t.Errorf("err = %v after %s", err, time.Since(start))
+	}
+	if _, err := os.Stat(filepath.Join(home, "logs.jsonl")); err != nil {
+		t.Errorf("debug log not written under the home directory: %v", err)
 	}
 }

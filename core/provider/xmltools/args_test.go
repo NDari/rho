@@ -3,6 +3,7 @@ package xmltools
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -137,6 +138,134 @@ func TestSerializeRoundTrip(t *testing.T) {
 		js, _ := marshal(args)
 		if string(js) != tc.args {
 			t.Errorf("%s: order changed: %s", tc.name, js)
+		}
+	}
+}
+
+const (
+	writeSchema = `{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}`
+	// looseSchema has one parameter per kind of schema the parser reads.
+	looseSchema = `{"type":"object","properties":{
+		"n":{"type":"integer"},
+		"x":{"type":"number"},
+		"flag":{"type":"boolean"},
+		"maybe":{"type":["integer","null"]},
+		"ids":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string"}}]},
+		"blank":{"enum":[]},
+		"mode":{"enum":["fast","slow"]},
+		"version":{"enum":["1.0","2.0"]},
+		"level":{"enum":[1,2]},
+		"on":{"const":true},
+		"opts":{"type":["object","null"],"properties":{"a":{"type":"integer"}}},
+		"obj":{"type":"object","properties":{"a":{"type":"integer"}}},
+		"grid":{"type":"array","items":{"type":"array","items":{"type":"string"}}},
+		"paths":{"type":"array","items":{"type":"string"}}
+	}}`
+)
+
+func TestParseArgumentsFallbacks(t *testing.T) {
+	p := func(name, value string) string { return `<parameter name="` + name + `">` + value + `</parameter>` }
+	tests := []struct {
+		name, schema, body, want string
+	}{
+		// Parameters the schema does not know: JSON-looking values are
+		// parsed, anything else is kept as written.
+		{"unknown parameters", bashSchema, p("command", "ls") + p("env", `{"A":"1"}`) + p("retries", "3") + p("note", `"quoted"`) + p("word", "hello"),
+			`{"command":"ls","env":{"A":"1"},"retries":3,"note":"\"quoted\"","word":"hello"}`},
+		// A value of the wrong type is passed on for the tool to reject.
+		{"type mismatch kept", looseSchema, p("n", "many") + p("flag", "yes") + p("x", `"7"`), `{"n":"many","flag":"yes","x":"7"}`},
+		{"numbers JSON does not allow", looseSchema, p("x", ".5") + p("n", "+5"), `{"x":0.5,"n":5}`},
+		{"booleans", looseSchema, p("flag", " TRUE ") + p("on", "false"), `{"flag":true,"on":false}`},
+		{"empty integer is not null", looseSchema, p("n", ""), `{"n":""}`},
+		{"nullable", looseSchema, p("maybe", "") + p("maybe", "null"), `{"maybe":[null,null]}`},
+		{"nullable with a value", looseSchema, p("maybe", "4"), `{"maybe":4}`},
+		{"nullable with a mismatch", looseSchema, p("maybe", "abc"), `{"maybe":"abc"}`},
+		{"anyOf list uses its variant's items", looseSchema, p("ids", "<item>1</item><item>2</item>"), `{"ids":["1","2"]}`},
+		{"empty enum", looseSchema, p("blank", "x"), `{"blank":"x"}`},
+		{"enum of strings", looseSchema, p("mode", "fast") + p("version", "2.0"), `{"mode":"fast","version":"2.0"}`},
+		{"enum of numbers", looseSchema, p("level", "2"), `{"level":2}`},
+		{"object as null", looseSchema, p("opts", "null"), `{"opts":null}`},
+		{"object from child tags", looseSchema, p("obj", "\n<a>5</a>\n"), `{"obj":{"a":5}}`},
+		{"object from JSON", looseSchema, p("obj", `{"a":1}`), `{"obj":{"a":1}}`},
+		{"nested lists", looseSchema, p("grid", "<item><item>a</item><item>b</item></item><item><item>c</item></item>"), `{"grid":[["a","b"],["c"]]}`},
+		{"stray closing item", looseSchema, p("paths", "<item>a</item></item><item>b</item>"), `{"paths":["a","b"]}`},
+		{"repeated parameter collects a list", looseSchema, p("paths", "a") + p("paths", "b") + p("paths", "c") + p("n", "1"), `{"paths":["a","b","c"],"n":1}`},
+		{"CRLF around a value", bashSchema, p("command", "\r\nls -la\r\n"), `{"command":"ls -la"}`},
+		// A model that forgets a closing tag: the value ends where the next
+		// parameter starts.
+		{"unterminated parameter", bashSchema, p("command", "ls\n")[:len(p("command", "ls\n"))-len("</parameter>")] + p("timeout", "5"), `{"command":"ls","timeout":5}`},
+		{"unterminated child tag", readSchema, "<path>a.go</path>\n<limit>5", `{"path":"a.go","limit":5}`},
+		// A value holding a tag with its own name keeps the whole element,
+		// and later parameters are still found.
+		{"nested child with the same name", writeSchema, "<content><note><content>x</content></note></content>\n<path>a.xml</path>", `{"content":"<note><content>x</content></note>","path":"a.xml"}`},
+		{"JSON body with parameters", bashSchema, `{"name":"bash","parameters":{"command":"ls"}}`, `{"command":"ls"}`},
+		{"JSON body with args", bashSchema, `{"name":"bash","args":{"command":"ls"}}`, `{"command":"ls"}`},
+		{"JSON body with arguments as a string", bashSchema, `{"name":"bash","arguments":"{\"command\":\"ls\"}"}`, `{"command":"ls"}`},
+		{"empty body", bashSchema, " \n ", `{}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			args, perr := parseArguments(tc.body, sch(t, tc.schema), false, "")
+			if perr != "" {
+				t.Fatalf("error: %s", perr)
+			}
+			same(t, args, tc.want)
+		})
+	}
+}
+
+// Problems the model is told about, so it can fix the call.
+func TestParseArgumentsReportsProblems(t *testing.T) {
+	tests := []struct {
+		name, schema, body string
+		want               *regexp.Regexp
+	}{
+		{"broken JSON body", bashSchema, `{"command": "ls"`, regexp.MustCompile(`^The tool call body looked like JSON but did not parse: \S.*$`)},
+		{"no parameters", bashSchema, "please run ls", regexp.MustCompile(`^Could not find any <parameter name="\.\.\."> tags in the tool call\.$`)},
+		{"invalid object", looseSchema, `<parameter name="obj">{"a":</parameter>`, regexp.MustCompile(`^obj: invalid JSON object \(.+\)$`)},
+		{"invalid list", looseSchema, `<parameter name="paths">[1,</parameter>`, regexp.MustCompile(`^paths: invalid JSON list \(.+\)$`)},
+		{"item numbers", editSchema, `<parameter name="path">a</parameter><parameter name="edits"><item><old_text>a</old_text><new_text>b</new_text></item><item>{"old_text":</item></parameter>`,
+			regexp.MustCompile(`^edits: item 2: invalid JSON object \(.+\)$`)},
+		{"several problems", looseSchema, `<parameter name="obj">{"a":</parameter><parameter name="paths">[1,</parameter>`,
+			regexp.MustCompile(`^obj: invalid JSON object \([^;]+\); paths: invalid JSON list \([^;]+\)$`)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, perr := parseArguments(tc.body, sch(t, tc.schema), false, "")
+			if !tc.want.MatchString(perr) {
+				t.Errorf("problem = %q, want %s", perr, tc.want)
+			}
+		})
+	}
+}
+
+// TestSerializeToolCall pins the replayed form of earlier calls: strings
+// raw (multi-line ones on their own lines), lists of objects as items, and
+// anything else as JSON without HTML escaping.
+func TestSerializeToolCall(t *testing.T) {
+	tests := []struct{ name, args, want string }{
+		{"every kind", `{"path":"a.go","content":"l1\nl2","edits":[{"old_text":"x\ny","new_text":"z","n":2}],"tags":["a","b"],"empty":[],"mixed":[{"a":1},2],"opts":{"k":"<&>"},"n":3,"flag":true,"none":null}`,
+			"<tool_call name=\"edit\">\n" +
+				"<parameter name=\"path\">a.go</parameter>\n" +
+				"<parameter name=\"content\">\nl1\nl2\n</parameter>\n" +
+				"<parameter name=\"edits\">\n<item>\n<old_text>\nx\ny\n</old_text>\n<new_text>z</new_text>\n<n>2</n>\n</item>\n</parameter>\n" +
+				"<parameter name=\"tags\">[\"a\",\"b\"]</parameter>\n" +
+				"<parameter name=\"empty\">[]</parameter>\n" +
+				"<parameter name=\"mixed\">[{\"a\":1},2]</parameter>\n" +
+				"<parameter name=\"opts\">{\"k\":\"<&>\"}</parameter>\n" +
+				"<parameter name=\"n\">3</parameter>\n" +
+				"<parameter name=\"flag\">true</parameter>\n" +
+				"<parameter name=\"none\">null</parameter>\n" +
+				"</tool_call>"},
+		// Arguments that did not parse are stored as a JSON string; they
+		// replay as a call without parameters.
+		{"unparsed arguments", `"{\"command\" oops"`, "<tool_call name=\"edit\">\n</tool_call>"},
+		{"not JSON", `{oops`, "<tool_call name=\"edit\">\n</tool_call>"},
+		{"a list", `[1]`, "<tool_call name=\"edit\">\n</tool_call>"},
+	}
+	for _, tc := range tests {
+		if got := serializeToolCall("edit", json.RawMessage(tc.args)); got != tc.want {
+			t.Errorf("%s:\n%s\nwant:\n%s", tc.name, got, tc.want)
 		}
 	}
 }

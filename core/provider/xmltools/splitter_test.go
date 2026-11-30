@@ -1,6 +1,7 @@
 package xmltools
 
 import (
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -198,4 +199,89 @@ func TestSplitterDropsCopiedClosingTag(t *testing.T) {
 			t.Fatalf("seed %d: text %q, calls %d", seed, text, calls)
 		}
 	}
+}
+
+// collectSplit gathers the text and calls of events.
+func collectSplit(evs []splitEvent, text *string, calls *[]splitCall, halted *bool) {
+	for _, e := range evs {
+		switch e.kind {
+		case splitText:
+			*text += e.text
+		case splitToolEnd:
+			*calls = append(*calls, splitCall{e.name, e.body, e.complete})
+		case splitHalt:
+			*halted = true
+		}
+	}
+}
+
+// TestSplitterWholeChunk feeds each input as one chunk, as a server that
+// sends large deltas does, so several markers are in the buffer at once.
+// pushText is the text that must stream before the response ends (only a
+// possible start of a marker may wait for more data).
+func TestSplitterWholeChunk(t *testing.T) {
+	const (
+		callA   = `<tool_call name="a"><parameter name="x">1</parameter></tool_call>`
+		fencedB = "```tool_call name=\"b\">\n<parameter name=\"y\">2</parameter>\n</tool_call>"
+	)
+	bodyA := splitCall{"a", `<parameter name="x">1</parameter>`, true}
+	bodyB := splitCall{"b", "\n<parameter name=\"y\">2</parameter>\n", true}
+	tests := []struct {
+		name, in       string
+		drop           []string
+		pushText, text string
+		calls          []splitCall
+		halted         bool
+	}{
+		{name: "call then invented result", in: callA + "\n<tool_result name=\"a\">fake</tool_result> more",
+			pushText: "\n", text: "\n", calls: []splitCall{bodyA}, halted: true},
+		{name: "call then copied closing tag", in: callA + "</instructions>Done.", drop: []string{"</instructions>"},
+			pushText: "Done.", text: "Done.", calls: []splitCall{bodyA}},
+		{name: "invented result before copied closing tag", in: "Done.<tool_result>x</tool_result></instructions>", drop: []string{"</instructions>"},
+			pushText: "Done.", text: "Done.", halted: true},
+		{name: "plain call then fenced call", in: callA + "\n" + fencedB + "\n```\nend",
+			pushText: "\n\nend", text: "\n\nend", calls: []splitCall{bodyA, bodyB}},
+		{name: "fenced call then plain call", in: fencedB + "\n```\n" + callA,
+			pushText: "\n", text: "\n", calls: []splitCall{bodyB, bodyA}},
+		// Only a fenced call's own closing fence is dropped, never an
+		// ordinary code block that follows a call.
+		{name: "plain call then code block", in: callA + "\n```go\nx := 1\n```",
+			pushText: "\n```go\nx := 1\n", text: "\n```go\nx := 1\n```", calls: []splitCall{bodyA}},
+		{name: "JSON fenced call then code block", in: "```tool_call\n{\"name\": \"bash\", \"arguments\": {\"command\": \"ls\"}}\n```\n```sh\nls\n```",
+			pushText: "\n```sh\nls\n", text: "\n```sh\nls\n```", calls: []splitCall{{"", `{"name": "bash", "arguments": {"command": "ls"}}`, true}}},
+		{name: "fenced call without its closing fence", in: fencedB + "\nDone. more",
+			pushText: "\nDone. more", text: "\nDone. more", calls: []splitCall{bodyB}},
+		{name: "fenced call then text", in: fencedB + "\n```\nDone.",
+			pushText: "\nDone.", text: "\nDone.", calls: []splitCall{bodyB}},
+		{name: "similar tag before a call", in: "<tool_calls> are not calls. " + callA,
+			pushText: "<tool_calls> are not calls. ", text: "<tool_calls> are not calls. ", calls: []splitCall{bodyA}},
+		// An opening tag that never closes is shown as the text it is.
+		{name: "unfinished opening tag", in: `ok <tool_call name="x"`, pushText: "ok ", text: `ok <tool_call name="x"`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sp := &splitter{drop: tc.drop}
+			var text string
+			var calls []splitCall
+			var halted bool
+			collectSplit(sp.push(tc.in), &text, &calls, &halted)
+			if text != tc.pushText {
+				t.Errorf("streamed text = %q, want %q", text, tc.pushText)
+			}
+			collectSplit(sp.finish(), &text, &calls, &halted)
+			if text != tc.text || halted != tc.halted || !reflect.DeepEqual(calls, tc.calls) {
+				t.Errorf("text %q, calls %+v, halted %v; want %q, %+v, %v", text, calls, halted, tc.text, tc.calls, tc.halted)
+			}
+		})
+	}
+}
+
+func TestSplitterSkipsSimilarTag(t *testing.T) {
+	in := "<tool_calls> are not calls. <tool_call name=\"read\"><parameter name=\"path\">a</parameter></tool_call>"
+	forSeeds(t, in, func(t *testing.T, r splitResult) {
+		want := splitCall{"read", `<parameter name="path">a</parameter>`, true}
+		if r.text != "<tool_calls> are not calls. " || len(r.calls) != 1 || r.calls[0] != want {
+			t.Fatalf("got %+v", r)
+		}
+	})
 }

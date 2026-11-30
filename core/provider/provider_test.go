@@ -69,3 +69,46 @@ func TestKindAndRetryAfterThroughWrapping(t *testing.T) {
 		t.Errorf("Error() = %q, unwraps %v", e.Error(), errors.Is(e, inner))
 	}
 }
+
+func TestMessageHelpers(t *testing.T) {
+	call := Block{Type: BlockToolCall, ID: "c1", Name: "read", Args: json.RawMessage(`{"path":"a.go"}`)}
+	m := Message{Role: RoleAssistant, Content: []Block{
+		Text("Hello "),
+		{Type: BlockThinking, Text: "hidden"},
+		call,
+		Text("world"),
+		{Type: BlockToolCall, ID: "c2", Name: "ls", Args: json.RawMessage(`{}`)},
+	}}
+	if got := m.TextContent(); got != "Hello world" {
+		t.Errorf("TextContent = %q", got)
+	}
+	calls := m.ToolCalls()
+	if len(calls) != 2 || calls[0].ID != "c1" || calls[1].ID != "c2" {
+		t.Errorf("ToolCalls = %+v", calls)
+	}
+	if got := (Usage{InputTokens: 7, OutputTokens: 5, CacheReadTokens: 100}).Total(); got != 12 {
+		t.Errorf("Total = %d, want 12", got)
+	}
+}
+
+// TestEstimateTokens: characters / 4 plus 4 per message, images at a fixed
+// cost, tool calls by name and arguments, tool results by their content.
+func TestEstimateTokens(t *testing.T) {
+	tests := []struct {
+		name    string
+		content []Block
+		want    int
+	}{
+		{"empty", nil, 4},
+		{"text", []Block{Text(strings.Repeat("x", 40))}, 14},
+		{"two texts", []Block{Text(strings.Repeat("x", 40)), Text(strings.Repeat("y", 20))}, 19},
+		{"tool call", []Block{{Type: BlockToolCall, Name: "read", Args: json.RawMessage(`{"path":"a.go"}`)}}, 8},
+		{"image", []Block{{Type: BlockImage, MIME: "image/png", Data: []byte("abc")}}, 1504},
+		{"tool result", []Block{{Type: BlockToolResult, CallID: "c1", Content: []Block{Text(strings.Repeat("x", 30)), Text(strings.Repeat("y", 10))}}}, 14},
+	}
+	for _, tt := range tests {
+		if got := (Message{Content: tt.content}).EstimateTokens(); got != tt.want {
+			t.Errorf("%s: EstimateTokens = %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
