@@ -199,9 +199,9 @@ func (m *Model) handleUIRequest(r uiRequestMsg) {
 			items = append(items, pickerItem{title: o, value: o})
 		}
 		p := newPicker(r.title, items, func(it pickerItem) tea.Cmd { send(it.value.(string), true); return nil })
-		m.picker = p
 		// Closing the picker without a choice must still answer.
-		m.pendingSelect = func() { send("", false) }
+		p.onCancel = func() { send("", false) }
+		m.picker = p
 		m.prompts[r.id] = openPrompt{title: r.title, picker: p}
 	}
 	m.dirty = true
@@ -220,7 +220,6 @@ func (m *Model) closePrompt(id int64, reason string) {
 		m.dlg = nil
 	case p.picker != nil && m.picker == p.picker:
 		m.picker = nil
-		m.pendingSelect = nil
 	default:
 		return
 	}

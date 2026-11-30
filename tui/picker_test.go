@@ -95,7 +95,7 @@ func TestPickerChoose(t *testing.T) {
 		t.Errorf("done %v, chosen %q", done, *chosen)
 	}
 
-	// Enter with nothing matching closes without choosing.
+	// Enter with nothing matching keeps the picker open, choosing nothing.
 	p, chosen = pickerOf("one", "two")
 	for _, r := range "zz" {
 		p.update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -103,7 +103,7 @@ func TestPickerChoose(t *testing.T) {
 	if _, ok := p.current(); ok {
 		t.Error("a current item with no matches")
 	}
-	if _, done := p.update(press("enter")); !done || len(*chosen) != 0 {
+	if _, done := p.update(press("enter")); done || len(*chosen) != 0 {
 		t.Errorf("done %v, chosen %q", done, *chosen)
 	}
 	rc := &renderCtx{width: 60, theme: testTheme, st: newStyles(testTheme)}
@@ -144,12 +144,11 @@ func TestPickerMoveAndCancel(t *testing.T) {
 	if got := strings.Join(log, ","); got != "cancel" {
 		t.Errorf("log = %q", got)
 	}
-	// Enter with nothing to choose counts as a cancel.
+	// Enter with nothing to choose neither closes nor cancels.
 	p = setup()
 	p.update(tea.KeyPressMsg{Code: 'z', Text: "z"})
-	p.update(press("enter"))
-	if got := strings.Join(log, ","); got != "cancel" {
-		t.Errorf("log = %q", got)
+	if _, done := p.update(press("enter")); done || len(log) != 0 {
+		t.Errorf("done %v, log = %q", done, log)
 	}
 }
 
@@ -424,9 +423,9 @@ func TestApprovalCardLongCommand(t *testing.T) {
 }
 
 // TestSelectEnterWithNoMatches checks that Enter on a select prompt whose
-// filter matches nothing still answers the extension (as dismissed).
+// filter matches nothing keeps the picker open with the extension still
+// waiting, and that closing it then answers the extension (as dismissed).
 func TestSelectEnterWithNoMatches(t *testing.T) {
-	t.Skip("bug: the picker closes but the extension's Select never gets an answer")
 	m, _ := newTestModel(t)
 	ui := UI{m: m}
 	got := make(chan error, 1)
@@ -437,6 +436,15 @@ func TestSelectEnterWithNoMatches(t *testing.T) {
 	m.handleUIRequest(nextUIRequest(t, m))
 	m.handleKey(press("z"))
 	m.handleKey(press("enter"))
+	if m.picker == nil {
+		t.Fatal("Enter with no matches closed the picker")
+	}
+	select {
+	case err := <-got:
+		t.Fatalf("Select answered %v while the picker is open", err)
+	default:
+	}
+	m.handleKey(press("esc"))
 	if m.picker != nil {
 		t.Fatal("the picker is still open")
 	}
@@ -447,6 +455,25 @@ func TestSelectEnterWithNoMatches(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Error("Select got no answer")
+	}
+	if len(m.prompts) != 0 {
+		t.Errorf("prompts left open: %v", m.prompts)
+	}
+}
+
+// TestModelPickerEnterWithNoMatches checks that a built-in picker also
+// stays open on Enter when nothing matches.
+func TestModelPickerEnterWithNoMatches(t *testing.T) {
+	m, _ := newTestModel(t)
+	m.runCommand("/model")
+	if m.picker == nil {
+		t.Fatal("no picker")
+	}
+	m.handleKey(press("z"))
+	m.handleKey(press("z"))
+	m.handleKey(press("enter"))
+	if m.picker == nil {
+		t.Error("Enter with no matches closed /model")
 	}
 }
 

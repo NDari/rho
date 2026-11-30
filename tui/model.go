@@ -113,19 +113,18 @@ type Model struct {
 	flashUntil time.Time
 	sel        *selection
 
-	busy          bool
-	frame         int
-	queue         events.Queue
-	usage         events.Usage
-	expandAll     bool
-	showThinking  bool
-	statuses      map[string]string
-	gitBranch     string
-	events        *eventQueue
-	uiReqs        chan tea.Msg
-	quitting      bool
-	ext           ExtensionCommands
-	pendingSelect func()
+	busy         bool
+	frame        int
+	queue        events.Queue
+	usage        events.Usage
+	expandAll    bool
+	showThinking bool
+	statuses     map[string]string
+	gitBranch    string
+	events       *eventQueue
+	uiReqs       chan tea.Msg
+	quitting     bool
+	ext          ExtensionCommands
 	// uiSeq numbers extension prompts; prompts are those on screen.
 	uiSeq   atomic.Int64
 	prompts map[int64]openPrompt
@@ -378,12 +377,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		if done {
 			if m.picker == p {
 				m.picker = nil
-			}
-			if m.pendingSelect != nil {
-				if k := msg.String(); k != "enter" {
-					m.pendingSelect()
-				}
-				m.pendingSelect = nil
 			}
 			m.dirty = true
 		}

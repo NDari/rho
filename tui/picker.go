@@ -63,10 +63,11 @@ func (p *picker) current() (pickerItem, bool) {
 
 // update handles a key. It returns done=true when the picker should close.
 func (p *picker) update(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	before, had := p.current()
+	before, _ := p.current()
 	cmd, done := p.handleKey(msg)
 	if done {
-		if chose := msg.String() == "enter" && had; !chose && p.onCancel != nil {
+		// Enter closes only on an item, so any other closing key cancels.
+		if msg.String() != "enter" && p.onCancel != nil {
 			p.onCancel()
 		}
 		return cmd, done
@@ -105,7 +106,13 @@ func (p *picker) handleKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case "end":
 		p.cursor = max(0, len(p.filtered)-1)
 	case "enter":
-		if it, ok := p.current(); ok && p.onSelect != nil {
+		it, ok := p.current()
+		if !ok {
+			// Nothing matches the filter: stay open, so a typo doesn't
+			// throw the list away.
+			return nil, false
+		}
+		if p.onSelect != nil {
 			return p.onSelect(it), true
 		}
 		return nil, true
