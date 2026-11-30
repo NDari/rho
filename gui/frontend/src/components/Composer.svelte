@@ -48,13 +48,12 @@
     el?.focus();
   }
 
-  // Put drafts (rewound messages, leftover queue) into the editor.
+  // Put drafts (rewound messages, leftover queue) into the editor, before
+  // what is already typed, so nothing typed is lost.
   $effect(() => {
     if (draft != null) {
-      if (!value.trim()) {
-        value = draft;
-        caret = value.length;
-      }
+      value = [draft, value].filter((s) => s.trim() !== "").join("\n\n");
+      caret = value.length;
       draft = null;
       queueMicrotask(() => {
         resize();

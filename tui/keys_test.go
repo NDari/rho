@@ -300,42 +300,52 @@ func TestSteerAndQueue(t *testing.T) {
 }
 
 // TestQueueAfterAnsweredTurn checks that follow-ups still queued when an
-// answered turn is cancelled go back into an empty editor.
+// answered turn is cancelled go back into the editor, before any draft.
 func TestQueueAfterAnsweredTurn(t *testing.T) {
-	m, ag := newTestModel(t,
-		fake.Step{Calls: []fake.Call{{ID: "c1", Name: "ls", Args: map[string]any{}}}},
-		fake.Step{Wait: true})
-	typeText(m, "start")
-	m.handleKey(press("enter"))
-	waitBusy(t, ag)
-	if err := ag.FollowUp("later"); err != nil {
-		t.Fatal(err)
+	tests := []struct{ draft, want string }{
+		{"", "later\n\nand this"},
+		{"half typed", "later\n\nand this\n\nhalf typed"},
+		{"  \n", "later\n\nand this"},
 	}
-	if err := ag.FollowUp("and this"); err != nil {
-		t.Fatal(err)
-	}
-	// Cancel once the second request is waiting, after the tool ran.
-	deadline := time.Now().Add(2 * time.Second)
-	for len(m.agent.Session().BuildContext().Messages) < 3 {
-		if time.Now().After(deadline) {
-			t.Fatal("the tool call did not finish")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	ag.Cancel()
-	ag.Wait()
-	drainEvents(m)
-	if got, want := m.input.Value(), "later\n\nand this"; got != want {
-		t.Errorf("input = %q, want %q", got, want)
-	}
-	var users int
-	for _, it := range m.items {
-		if _, ok := it.(*userItem); ok {
-			users++
-		}
-	}
-	if users != 1 {
-		t.Errorf("%d user messages in the transcript, want the answered prompt", users)
+	for _, tt := range tests {
+		t.Run(tt.draft, func(t *testing.T) {
+			m, ag := newTestModel(t,
+				fake.Step{Calls: []fake.Call{{ID: "c1", Name: "ls", Args: map[string]any{}}}},
+				fake.Step{Wait: true})
+			typeText(m, "start")
+			m.handleKey(press("enter"))
+			waitBusy(t, ag)
+			if err := ag.FollowUp("later"); err != nil {
+				t.Fatal(err)
+			}
+			if err := ag.FollowUp("and this"); err != nil {
+				t.Fatal(err)
+			}
+			m.input.SetValue(tt.draft)
+			// Cancel once the second request is waiting, after the tool ran.
+			deadline := time.Now().Add(2 * time.Second)
+			for len(m.agent.Session().BuildContext().Messages) < 3 {
+				if time.Now().After(deadline) {
+					t.Fatal("the tool call did not finish")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			ag.Cancel()
+			ag.Wait()
+			drainEvents(m)
+			if got := m.input.Value(); got != tt.want {
+				t.Errorf("input = %q, want %q", got, tt.want)
+			}
+			var users int
+			for _, it := range m.items {
+				if _, ok := it.(*userItem); ok {
+					users++
+				}
+			}
+			if users != 1 {
+				t.Errorf("%d user messages in the transcript, want the answered prompt", users)
+			}
+		})
 	}
 }
 

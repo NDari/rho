@@ -839,13 +839,17 @@ func (m *Model) handleEvent(e events.Event) {
 				text = "/" + text // sent as //..., not a command
 			}
 			left = append([]string{text}, left...)
-			if v := m.input.Value(); v != "" {
-				left = append(left, v)
+		}
+		if len(left) > 0 {
+			// Put back what was not sent, in the order it was written and
+			// before the draft, so nothing typed is lost.
+			var parts []string
+			for _, s := range append(left, m.input.Value()) {
+				if strings.TrimSpace(s) != "" {
+					parts = append(parts, s)
+				}
 			}
-			m.input.SetValue(strings.Join(left, "\n\n"))
-			m.afterInputChange()
-		} else if len(left) > 0 && m.input.Value() == "" {
-			m.input.SetValue(strings.Join(left, "\n\n"))
+			m.input.SetValue(strings.Join(parts, "\n\n"))
 			m.afterInputChange()
 		}
 		m.gitBranch = app.GitBranch(m.app.Paths.ProjectRoot)
