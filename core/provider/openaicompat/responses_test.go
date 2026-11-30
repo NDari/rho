@@ -68,7 +68,7 @@ func TestResponsesRequestBody(t *testing.T) {
 			after := `,{"type":"message","role":"user","content":[{"type":"input_text","text":"Images returned by the tool call above:"},{"type":"input_image","image_url":"data:image/png;base64,` + b64["r1"] + `"}]}`
 			if !images {
 				user = `{"type":"input_text","text":"[image omitted: model does not support images]"}`
-				c2, after = "shot:", ""
+				c2, after = "shot:[image omitted: model does not support images]", ""
 			}
 			want := `{"model":"m","store":false,"stream":true,"instructions":"sys","max_output_tokens":100,
 				"include":["reasoning.encrypted_content"],"reasoning":{"summary":"auto","effort":"high"},

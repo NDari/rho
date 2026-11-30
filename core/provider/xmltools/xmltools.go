@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 
@@ -204,12 +205,13 @@ func (b *builder) finishCall(name, body string, complete bool) {
 	}
 	blk.Name = name
 	args, perr := parseArguments(body, b.schemas[name], false, b.decode)
+	var problems []string
 	js, err := marshal(args)
 	if err != nil {
 		js = []byte("{}")
+		problems = append(problems, fmt.Sprintf("The arguments could not be encoded as JSON (%v).", err))
 	}
 	blk.Args = js
-	var problems []string
 	if name == "" {
 		problems = append(problems, `The tool call has no name. Write <tool_call name="TOOL_NAME">.`)
 	}

@@ -143,8 +143,13 @@ func (Bash) Execute(ctx context.Context, env *Env, raw json.RawMessage, progress
 
 	var b strings.Builder
 	if truncated {
-		fmt.Fprintf(&b, "[Output truncated: showing the last %d lines of %d (%s total). Full output: %s]\n",
-			countLines(text), out.lines, humanSize(out.total), fullPath)
+		total := out.lines
+		if !out.lastNL {
+			total++ // a last line without a newline
+		}
+		shown := countLines(text)
+		fmt.Fprintf(&b, "[Output truncated: showing the last %s of %d (%s total). Full output: %s]\n",
+			plural(shown, "line", "lines"), total, humanSize(out.total), fullPath)
 	}
 	if text == "" {
 		b.WriteString("(no output)\n")
@@ -183,7 +188,8 @@ type output struct {
 	file     *os.File
 	tail     []byte
 	total    int64
-	lines    int
+	lines    int  // newlines written
+	lastNL   bool // the output so far ends with a newline
 	keep     bool
 	progress func(string)
 }
@@ -202,6 +208,9 @@ func (o *output) Write(p []byte) (int, error) {
 	_, _ = o.file.Write(p)
 	o.total += int64(len(p))
 	o.lines += strings.Count(string(p), "\n")
+	if len(p) > 0 {
+		o.lastNL = p[len(p)-1] == '\n'
+	}
 	o.tail = append(o.tail, p...)
 	if len(o.tail) > 2*bashTailKeep {
 		o.tail = append([]byte(nil), o.tail[len(o.tail)-bashTailKeep:]...)
@@ -220,8 +229,12 @@ func (o *output) result() (string, bool, string) {
 	text := StripANSI(strings.ReplaceAll(string(o.tail), "\r\n", "\n"))
 	truncated := int64(len(o.tail)) < o.total
 	lines := strings.Split(text, "\n")
-	if len(lines) > BashMaxLines+1 {
-		lines = lines[len(lines)-BashMaxLines-1:]
+	keep := BashMaxLines
+	if strings.HasSuffix(text, "\n") {
+		keep++ // the empty string after the last newline
+	}
+	if len(lines) > keep {
+		lines = lines[len(lines)-keep:]
 		truncated = true
 	}
 	text = strings.Join(lines, "\n")

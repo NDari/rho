@@ -3,6 +3,7 @@ package xmltools
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -380,7 +381,8 @@ func number(s string) (any, bool) {
 			return json.Number(s), true
 		}
 	}
-	if f, err := strconv.ParseFloat(s, 64); err == nil {
+	// NaN and infinities parse but can't be encoded as JSON.
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 		return f, true
 	}
 	return nil, false

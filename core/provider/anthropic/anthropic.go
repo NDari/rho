@@ -16,6 +16,7 @@ import (
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"github.com/anthropics/anthropic-sdk-go/v2/shared/constant"
 
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/provider/streamutil"
@@ -227,7 +228,9 @@ func toolParam(t provider.ToolSpec) (sdk.BetaToolParam, error) {
 			return sdk.BetaToolParam{}, fmt.Errorf("tool %s: invalid parameter schema: %w", t.Name, err)
 		}
 	}
-	in := sdk.BetaToolInputSchemaParam{Properties: schema["properties"]}
+	// Type is set so the schema is never zero: the SDK leaves a zero
+	// schema out, and the API requires input_schema on every tool.
+	in := sdk.BetaToolInputSchemaParam{Type: constant.ValueOf[constant.Object](), Properties: schema["properties"]}
 	if req, ok := schema["required"].([]any); ok {
 		for _, r := range req {
 			if s, ok := r.(string); ok {

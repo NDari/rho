@@ -141,7 +141,7 @@ func TestBashTruncation(t *testing.T) {
 			// The last 51200 bytes are inside the last line.
 			name:    "over the kept tail",
 			command: "yes " + zeros(59999) + " | head -n 10",
-			header:  "[Output truncated: showing the last 1 lines of 10 (585.9 KB total). Full output: ",
+			header:  "[Output truncated: showing the last 1 line of 10 (585.9 KB total). Full output: ",
 			body:    zeros(51199) + "\n",
 		},
 	}
@@ -173,6 +173,26 @@ func TestBashTruncation(t *testing.T) {
 			full, err := os.ReadFile(r.Display.FullOutputPath)
 			if err != nil || !strings.HasSuffix(string(full), tt.body) {
 				t.Errorf("full output (%d bytes, %v) does not end with the shown text", len(full), err)
+			}
+		})
+	}
+}
+
+// TestBashTruncationWithoutNewline checks the truncation note when the
+// output does not end with a newline: its last line still counts.
+func TestBashTruncationWithoutNewline(t *testing.T) {
+	tests := []struct{ name, command, header string }{
+		{"one long line", "head -c 60000 /dev/zero | tr '\\0' 0",
+			"[Output truncated: showing the last 1 line of 1 (58.6 KB total). Full output: "},
+		{"lines, the last unterminated", "seq 1 2500 | head -c -1",
+			"[Output truncated: showing the last 2000 lines of 2500 (11.1 KB total). Full output: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bashTemp(t)
+			r := run(t, Bash{}, &Env{Cwd: t.TempDir(), BashTimeout: 30}, map[string]any{"command": tt.command})
+			if got := text(r); !strings.HasPrefix(got, tt.header+r.Display.FullOutputPath+"]\n") {
+				t.Errorf("got %q, want it to start with %q", short(got), tt.header)
 			}
 		})
 	}

@@ -251,7 +251,6 @@ func TestThinkingSentBack(t *testing.T) {
 // A tool without parameters still needs an input schema: the Messages API
 // requires input_schema on every custom tool.
 func TestToolWithoutParametersHasSchema(t *testing.T) {
-	t.Skip("bug: a tool whose schema is {\"type\":\"object\"} is sent without input_schema")
 	srv := replay.New(replay.Reply{Body: signedReply})
 	defer srv.Close()
 	req := request()

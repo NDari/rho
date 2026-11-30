@@ -267,7 +267,7 @@ A profile is a named bundle of system prompt, allowed tools, context rules, skil
 
 ## 4. Known bugs
 
-Found while strengthening the tests (2026-11-29); the first three are fixed. A skipped test whose skip message starts with "bug:" marks three of the open ones; removing the skip turns it into the regression test.
+Found while strengthening the tests (2026-11-29); 1 to 5, 9 and 10 are fixed. A skipped test whose skip message starts with "bug:" marks one of the open ones; removing the skip turns it into the regression test.
 
 To decide first:
 
@@ -277,13 +277,13 @@ To decide first:
 
 Smaller:
 
-4. **Anthropic: a tool whose schema is only `{"type":"object"}` is sent without `input_schema`** (`toolParam` deletes every key, so the SDK leaves the schema out). The Messages API requires it; not checked against the API. Test: `TestToolWithoutParametersHasSchema`.
-5. **XML tool calls: a `NaN` or `inf` number wipes all arguments.** `number()` accepts what `strconv.ParseFloat` does, the arguments then cannot be encoded, and `finishCall` sets `{}` with no `ArgsError`. Test: `TestNonFiniteNumberKeepsArguments`.
+4. **Fixed: Anthropic: a tool whose schema was only `{"type":"object"}` was sent without `input_schema`.** `toolParam` now always sets the schema's type, so the SDK never leaves it out.
+5. **Fixed: XML tool calls: a `NaN` or `inf` number wiped all arguments.** Such a value is now kept as text for the tool to reject, and arguments that can't be encoded set `ArgsError` instead of becoming `{}` silently.
 6. **GUI: an unknown `theme` value gives no warning** (`Bridge.Themes`): the warning is appended after `out` was built. Set `out.Warnings` after the theme check. Test: `TestUnknownThemeWarns`.
 7. **Template descriptions can be cut inside a character** (`firstLine` in `core/prompt/templates.go` cuts at byte 80), giving invalid UTF-8 in the command menu.
 8. **Resume titles keep a removed label** (`session.Summarize` uses the first label ever set, even after it was removed or replaced).
-9. **The bash truncation note can read "showing the last 1 lines of 0"** when the output has no newline.
-10. **Images in tool results are dropped silently by the Responses adapter** when images are unsupported; Chat Completions writes a placeholder instead.
+9. **Fixed: the bash truncation note could read "showing the last 1 lines of 0"** when the output had no final newline. The last line now counts, the note says "1 line", and output without a final newline no longer keeps one line over the limit.
+10. **Fixed: the Responses adapter dropped images in tool results silently** when images are unsupported. It now writes the same placeholder as Chat Completions.
 11. **The extension crash notice can quote Rho's own log line** ("before_tool_call: connection closed") rather than only the extension's stderr, as docs/extensions.md says.
 12. **Some TUI lines are wider than a 40-column terminal**: the busy input label, the search info line and picker hints.
 13. **The "N characters omitted" count in compaction transcripts is off by one for odd limits** (`shorten` in `core/compact`). Not reachable today: every caller passes 4000.

@@ -403,7 +403,6 @@ func TestRequestShaping(t *testing.T) {
 // arguments unencodable, and every argument is then dropped without an
 // error for the model.
 func TestNonFiniteNumberKeepsArguments(t *testing.T) {
-	t.Skip("bug: a NaN or Inf number value replaces all arguments with {} and sets no ArgsError")
 	text := "<tool_call name=\"bash\"><parameter name=\"command\">sleep 1</parameter><parameter name=\"timeout\">inf</parameter></tool_call>"
 	tools := []provider.ToolSpec{{Name: "bash", Description: "Run.", Parameters: json.RawMessage(bashSchema)}}
 	resp, err := Wrap(fake.New("fake", fake.Step{Text: text}), Options{}).Stream(context.Background(),
@@ -412,7 +411,7 @@ func TestNonFiniteNumberKeepsArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := resp.Message.ToolCalls()[0]
-	if string(c.Args) == "{}" && c.ArgsError == "" {
-		t.Errorf("args = %s with no error: the command was lost", c.Args)
+	if want := `{"command":"sleep 1","timeout":"inf"}`; string(c.Args) != want {
+		t.Errorf("args = %s, want %s (the non-finite value kept as text, for the tool to reject)", c.Args, want)
 	}
 }

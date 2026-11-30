@@ -174,6 +174,8 @@ func (p *ResponsesProvider) inputItems(req provider.Request) []any {
 						if req.SupportsImages {
 							text.WriteString("[image attached below]")
 							images = append(images, map[string]any{"type": "input_image", "image_url": "data:" + c.MIME + ";base64," + base64.StdEncoding.EncodeToString(c.Data)})
+						} else {
+							text.WriteString("[image omitted: model does not support images]")
 						}
 					}
 				}
