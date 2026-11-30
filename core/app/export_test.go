@@ -102,3 +102,111 @@ func TestExportThemes(t *testing.T) {
 		})
 	}
 }
+
+// TestExportTitle checks the page title: the first line of the first user
+// message with text, cut at 80 characters.
+func TestExportTitle(t *testing.T) {
+	long := strings.Repeat("é", 90)
+	tests := []struct {
+		name  string
+		users []string
+		want  string
+	}{
+		{"first message", []string{"fix the build\nwith details", "later"}, "fix the build"},
+		{"blank message skipped", []string{"  ", "real question"}, "real question"},
+		{"exactly 80 characters", []string{long[:2*80]}, long[:2*80]},
+		{"cut at 80 characters", []string{long}, long[:2*80] + "…"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sess := session.New(dir, dir, "test")
+			t.Cleanup(func() { _ = sess.Close() })
+			for _, u := range tt.users {
+				m := provider.UserText(u)
+				if _, err := sess.Append(session.Entry{Type: session.TypeMessage, Message: &m}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var b bytes.Buffer
+			if err := ExportHTML(&b, sess); err != nil {
+				t.Fatal(err)
+			}
+			if want := "<title>" + tt.want + "</title>"; !strings.Contains(b.String(), want) {
+				t.Errorf("page lacks %q", want)
+			}
+		})
+	}
+}
+
+// TestExportCutsLongResults checks that a tool result over 20,000
+// characters is cut, with a note of how much was left out.
+func TestExportCutsLongResults(t *testing.T) {
+	tests := []struct {
+		name   string
+		length int
+		want   string
+		bad    string
+	}{
+		{"cut", exportMaxResult + 5, strings.Repeat("Z", exportMaxResult) + "\n[... 5 more characters not exported]", strings.Repeat("Z", exportMaxResult+1)},
+		{"at the limit", exportMaxResult, strings.Repeat("Z", exportMaxResult), "not exported"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sess := session.New(dir, dir, "test")
+			t.Cleanup(func() { _ = sess.Close() })
+			for _, m := range []provider.Message{
+				{Role: provider.RoleAssistant, Content: []provider.Block{{Type: provider.BlockToolCall, ID: "c1", Name: "bash", Args: json.RawMessage(`{"command":"cat big"}`)}}},
+				{Role: provider.RoleToolResult, Content: []provider.Block{provider.ToolResult("c1", strings.Repeat("Z", tt.length), false)}},
+			} {
+				if _, err := sess.Append(session.Entry{Type: session.TypeMessage, Message: &m}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var b bytes.Buffer
+			if err := ExportHTML(&b, sess); err != nil {
+				t.Fatal(err)
+			}
+			if page := b.String(); !strings.Contains(page, tt.want) || strings.Contains(page, tt.bad) {
+				t.Errorf("result in the page is not %d characters plus the note", exportMaxResult)
+			}
+		})
+	}
+}
+
+func TestExportArgsAndSummary(t *testing.T) {
+	if got, want := exportArgs(json.RawMessage(`{"path":"a.go","n":1}`)), "{\n  \"n\": 1,\n  \"path\": \"a.go\"\n}"; got != want {
+		t.Errorf("exportArgs = %q, want %q", got, want)
+	}
+	if got := exportArgs(json.RawMessage(`not json`)); got != "not json" {
+		t.Errorf("exportArgs of invalid JSON = %q, want it unchanged", got)
+	}
+	tests := []struct {
+		name, args, want string
+	}{
+		{"bash", `{"command":"go test ./...\necho done"}`, "go test ./..."},
+		{"grep", `{"pattern":"TODO","path":"src"}`, "TODO in src"},
+		{"find", `{"pattern":"*.go"}`, "*.go"},
+		{"edit", `{"path":"main.go"}`, "main.go"},
+	}
+	for _, tt := range tests {
+		if got := exportSummary(&ToolCall{Name: tt.name, Args: json.RawMessage(tt.args)}); got != tt.want {
+			t.Errorf("exportSummary(%s %s) = %q, want %q", tt.name, tt.args, got, tt.want)
+		}
+	}
+}
+
+// TestExportDarkThemeInMediaQuery checks that of two themes the first is
+// the page's default and only the second is inside the dark-mode query.
+func TestExportDarkThemeInMediaQuery(t *testing.T) {
+	css, err := exportCSS(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(css)
+	light, media, dark := strings.Index(s, "--bg: #ffffff;"), strings.Index(s, "@media (prefers-color-scheme: dark) {\n"), strings.Index(s, "--bg: #282828;")
+	if light < 0 || media < 0 || dark < 0 || light >= media || media >= dark || !strings.HasSuffix(s, "}\n}\n") {
+		t.Errorf("light theme at %d, media query at %d, dark theme at %d; want them in that order and the query closed at the end", light, media, dark)
+	}
+}

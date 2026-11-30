@@ -121,6 +121,8 @@ func TestApprovalClasses(t *testing.T) {
 		{"auto extension tool", config.ApprovalAuto, "deploy", func(string) any { return map[string]string{} }, true, ""},
 		{"strict read", config.ApprovalStrict, "read", func(string) any { return map[string]string{"path": "a.txt"} }, true, ""},
 		{"strict write inside", config.ApprovalStrict, "write", func(string) any { return map[string]string{"path": "e.txt", "content": "x"} }, true, ""},
+		{"strict bash", config.ApprovalStrict, "bash", func(string) any { return map[string]string{"command": "true"} }, true, ""},
+		{"strict extension tool", config.ApprovalStrict, "deploy", func(string) any { return map[string]string{} }, true, ""},
 		{"off bash", config.ApprovalOff, "bash", func(string) any { return map[string]string{"command": "true"} }, false, ""},
 		{"off extension tool", config.ApprovalOff, "deploy", func(string) any { return map[string]string{} }, false, ""},
 	}
@@ -371,5 +373,157 @@ func TestCancelDuringApproval(t *testing.T) {
 	texts, _ := toolResults(a)
 	if len(texts) != 1 || !strings.Contains(texts[0], "Cancelled") {
 		t.Fatalf("results %q", texts)
+	}
+}
+
+// launchTool is a second extension-like tool, for grants that must not
+// carry over from deployTool.
+type launchTool struct{ deployTool }
+
+func (launchTool) Spec() provider.ToolSpec {
+	return provider.ToolSpec{Name: "launch", Description: "launch", Parameters: json.RawMessage(`{"type":"object"}`)}
+}
+
+// TestSessionGrantScope checks what "yes for the session" covers: the
+// class of a built-in call (a write outside the project covers edits
+// outside it too), but only the one extension tool.
+func TestSessionGrantScope(t *testing.T) {
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "o.txt"), []byte("hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	edit := call("edit", map[string]any{"path": filepath.Join(outside, "o.txt"), "edits": []map[string]string{{"old_text": "hi", "new_text": "ho"}}})
+	tests := []struct {
+		name          string
+		first, second fake.Step
+		asked         int
+	}{
+		{"write grant covers an edit outside", call("write", map[string]string{"path": filepath.Join(outside, "n.txt"), "content": "x"}), edit, 1},
+		{"extension grant covers that tool", call("deploy", map[string]string{}), call("deploy", map[string]string{}), 1},
+		{"extension grant does not cover another tool", call("deploy", map[string]string{}), call("launch", map[string]string{}), 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ap := &approver{answer: answers(events.AnswerSession)}
+			a, _, _ := newApprovalAgent(t, config.ApprovalAuto, ApprovalAsk, ap, tt.first, tt.second, fake.Step{Text: "done"})
+			a.SetTools(append(a.Tools(), launchTool{}))
+			if err := a.Run(context.Background(), provider.UserText("go")); err != nil {
+				t.Fatal(err)
+			}
+			if ap.count() != tt.asked {
+				t.Errorf("asked %d times, want %d", ap.count(), tt.asked)
+			}
+			if _, records := toolResults(a); len(records) != 2 || records[0] != events.ApprovedSession || records[1] != events.ApprovedSession {
+				t.Errorf("records = %q, want both %q", records, events.ApprovedSession)
+			}
+		})
+	}
+}
+
+// TestApprovalRequestFields checks what the user is shown for each kind
+// of call: the class, the resolved path or the command.
+func TestApprovalRequestFields(t *testing.T) {
+	outside := t.TempDir()
+	tests := []struct {
+		name string
+		call func(dir string) fake.Step
+		want func(dir string) events.ApprovalRequest
+	}{
+		{"read", func(string) fake.Step { return call("read", map[string]string{"path": "a.txt"}) }, func(dir string) events.ApprovalRequest {
+			return events.ApprovalRequest{Tool: "read", Class: events.ClassRead, Path: filepath.Join(dir, "a.txt")}
+		}},
+		{"ls without a path", func(string) fake.Step { return call("ls", map[string]string{}) }, func(string) events.ApprovalRequest {
+			return events.ApprovalRequest{Tool: "ls", Class: events.ClassRead}
+		}},
+		{"bash", func(string) fake.Step { return call("bash", map[string]string{"command": "echo hi"}) }, func(string) events.ApprovalRequest {
+			return events.ApprovalRequest{Tool: "bash", Class: events.ClassBash, Command: "echo hi"}
+		}},
+		{"write outside", func(string) fake.Step {
+			return call("write", map[string]string{"path": filepath.Join(outside, "b.txt"), "content": "x"})
+		}, func(string) events.ApprovalRequest {
+			return events.ApprovalRequest{Tool: "write", Class: events.ClassEditOutside, Path: filepath.Join(outside, "b.txt")}
+		}},
+		{"extension tool", func(string) fake.Step { return call("deploy", map[string]string{}) }, func(string) events.ApprovalRequest {
+			return events.ApprovalRequest{Tool: "deploy", Class: events.ClassOther}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ap := &approver{answer: answers(events.AnswerYes)}
+			a, _, dir := newApprovalAgent(t, config.ApprovalStrict, ApprovalAsk, ap)
+			if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hi\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fp := a.providers.(providers)["fake"].(*fake.Provider)
+			fp.Add(tt.call(dir), fake.Step{Text: "done"})
+			if err := a.Run(context.Background(), provider.UserText("go")); err != nil {
+				t.Fatal(err)
+			}
+			if ap.count() != 1 {
+				t.Fatalf("asked %d times, want 1", ap.count())
+			}
+			got, want := ap.asked[0], tt.want(dir)
+			if got.Tool != want.Tool || got.Class != want.Class || got.Path != want.Path || got.Command != want.Command || got.ID != "call_a" {
+				t.Errorf("request = id %q tool %q class %q path %q command %q, want id %q tool %q class %q path %q command %q",
+					got.ID, got.Tool, got.Class, got.Path, got.Command, "call_a", want.Tool, want.Class, want.Path, want.Command)
+			}
+		})
+	}
+}
+
+// TestProjectRootThroughALink checks that a project opened through a
+// symbolic link (as with a linked home directory) still counts its own
+// files as inside.
+func TestProjectRootThroughALink(t *testing.T) {
+	ap := &approver{answer: answers(events.AnswerYes)}
+	a, _, _ := newApprovalAgent(t, config.ApprovalAuto, ApprovalAsk, ap,
+		call("write", map[string]string{"path": "inside.txt", "content": "x"}), fake.Step{Text: "done"})
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "project")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	a.paths.Cwd, a.paths.ProjectRoot = link, link
+	if err := a.Run(context.Background(), provider.UserText("go")); err != nil {
+		t.Fatal(err)
+	}
+	if ap.count() != 0 {
+		t.Errorf("asked %d times about a write inside the linked project", ap.count())
+	}
+	if _, records := toolResults(a); len(records) != 1 || records[0] != events.ApprovedPolicy {
+		t.Errorf("records = %q, want %q", records, events.ApprovedPolicy)
+	}
+	if data, err := os.ReadFile(filepath.Join(real, "inside.txt")); err != nil || string(data) != "x" {
+		t.Errorf("inside.txt = %q, %v", data, err)
+	}
+}
+
+// TestDeclineWithAMessageGoesOn checks that when the user declines a call
+// and ends the turn but has also sent a message, the message goes to the
+// model.
+func TestDeclineWithAMessageGoesOn(t *testing.T) {
+	ap := &approver{answer: answers(events.AnswerNo)}
+	a, _, _ := newApprovalAgent(t, config.ApprovalAuto, ApprovalAsk, ap,
+		call("bash", map[string]string{"command": "echo ran"}), fake.Step{Text: "ok"})
+	var once sync.Once
+	a.SetHooks(testHooks{toolEnd: func(string, json.RawMessage, tools.Result) {
+		once.Do(func() {
+			if err := a.Steer("use make instead"); err != nil {
+				t.Errorf("steer: %v", err)
+			}
+		})
+	}})
+	if err := a.Run(context.Background(), provider.UserText("go")); err != nil {
+		t.Fatal(err)
+	}
+	fp := a.providers.(providers)["fake"].(*fake.Provider)
+	if len(fp.Requests) != 2 {
+		t.Fatalf("%d requests, want 2", len(fp.Requests))
+	}
+	if last := fp.Requests[1].Messages[len(fp.Requests[1].Messages)-1]; last.TextContent() != "use make instead" {
+		t.Errorf("last message sent = %q, want the user's message", last.TextContent())
+	}
+	if texts, _ := toolResults(a); len(texts) != 1 || texts[0] != "Declined by the user, who ended the turn." {
+		t.Errorf("results = %q", texts)
 	}
 }

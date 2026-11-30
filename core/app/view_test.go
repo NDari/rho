@@ -188,3 +188,166 @@ func TestFileCompletions(t *testing.T) {
 		}
 	}
 }
+
+func TestGitBranch(t *testing.T) {
+	tests := []struct {
+		name string
+		head string // contents of .git/HEAD ("" = no file)
+		want string
+	}{
+		{"branch", "ref: refs/heads/feature/x\n", "feature/x"},
+		{"detached head shows the short hash", "0123456789abcdef0123456789abcdef01234567\n", "0123456"},
+		{"seven characters", "0123456\n", "0123456"},
+		{"too short to be a hash", "abc\n", ""},
+		{"not a repository", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tt.head != "" {
+				if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte(tt.head), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := GitBranch(root); got != tt.want {
+				t.Errorf("GitBranch = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestBuildUserMessageAttachments checks which @file references are
+// attached: each readable text file once, up to 256 KB, whatever comes
+// before it.
+func TestBuildUserMessageAttachments(t *testing.T) {
+	a, _ := newTestApp(t)
+	for name, data := range map[string]string{
+		"a.txt":     "hello",
+		"b.txt":     "bye",
+		"bin.dat":   "a\x00b",
+		"exact.txt": strings.Repeat("x", 256*1024),
+		"over.txt":  strings.Repeat("x", 256*1024+1),
+	} {
+		if err := os.WriteFile(filepath.Join(a.Paths.Cwd, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		text string
+		want []string
+	}{
+		{"@a.txt @a.txt @b.txt", []string{"a.txt", "b.txt"}},
+		{"@missing.txt then @a.txt", []string{"a.txt"}},
+		{"@bin.dat and @b.txt", []string{"b.txt"}},
+		{"@exact.txt @over.txt", []string{"exact.txt"}},
+	}
+	for _, tt := range tests {
+		msg := a.BuildUserMessage(tt.text)
+		text, attached := UserMessageText(msg)
+		if text != tt.text || !reflect.DeepEqual(attached, tt.want) {
+			t.Errorf("BuildUserMessage(%q): text %q, attached %q; want %q", tt.text, text, attached, tt.want)
+		}
+	}
+	msg := a.BuildUserMessage("@a.txt @b.txt")
+	want := []string{"@a.txt @b.txt", "<file path=\"a.txt\">\nhello\n</file>", "<file path=\"b.txt\">\nbye\n</file>"}
+	var got []string
+	for _, b := range msg.Content {
+		got = append(got, b.Text)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("content = %q, want %q", got, want)
+	}
+}
+
+// TestUserMessageTextBlocks checks how a user message's blocks are split
+// into typed text and attachments: images are skipped, and text blocks
+// that are not attachments are joined with newlines.
+func TestUserMessageTextBlocks(t *testing.T) {
+	msg := provider.Message{Role: provider.RoleUser, Content: []provider.Block{
+		provider.Text("look"),
+		{Type: provider.BlockImage},
+		provider.Text("<file path=\"a.go\">\npackage a\n</file>"),
+		provider.Text("<file path=\"b.go\">\npackage b\n</file>"),
+		provider.Text("and more"),
+	}}
+	text, attached := UserMessageText(msg)
+	if text != "look\nand more" || !reflect.DeepEqual(attached, []string{"a.go", "b.go"}) {
+		t.Errorf("UserMessageText = %q, %q; want %q, [a.go b.go]", text, attached, "look\nand more")
+	}
+}
+
+// TestTranscriptSummaryAndNote checks the compaction and side
+// conversation note items, and that several thinking blocks are joined.
+func TestTranscriptSummaryAndNote(t *testing.T) {
+	a, s := newTestApp(t)
+	appendMsg(t, s, provider.UserText("old"))
+	kept := appendMsg(t, s, provider.UserText("question"))
+	appendMsg(t, s, provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{
+		{Type: provider.BlockThinking, Text: "first "},
+		{Type: provider.BlockThinking, Text: "second"},
+		provider.Text("answer"),
+	}})
+	if _, err := s.Append(session.Entry{Type: session.TypeCompaction, Summary: "SUMMARY", FirstKept: kept, TokensBefore: 1234}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Append(session.Entry{Type: session.TypeAsideSummary, Note: "the note"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []TranscriptItem{
+		{Kind: ItemCompaction, Summary: "SUMMARY", TokensBefore: 1234},
+		{Kind: ItemUser, Text: "question"},
+		{Kind: ItemAssistant, Text: "answer", Thinking: "first second"},
+		{Kind: ItemNote, Text: "[Note carried back from a side conversation]\nthe note"},
+	}
+	if got := a.Transcript().Items; !reflect.DeepEqual(got, want) {
+		t.Errorf("items = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCopyTextSkipsToolTurns(t *testing.T) {
+	a, s := newTestApp(t)
+	appendMsg(t, s, provider.UserText("q"))
+	appendMsg(t, s, provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{provider.Text("answer")}})
+	appendMsg(t, s, provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{{Type: provider.BlockToolCall, ID: "c1", Name: "ls"}}})
+	appendMsg(t, s, provider.Message{Role: provider.RoleToolResult, Content: []provider.Block{provider.ToolResult("c1", "files", false)}})
+	appendMsg(t, s, provider.UserText("next"))
+	if got := a.CopyText(false); got != "answer" {
+		t.Errorf("CopyText(false) = %q, want the last answer", got)
+	}
+	if got, want := a.CopyText(true), "## user\n\nq\n\n## assistant\n\nanswer\n\n## user\n\nnext\n\n"; got != want {
+		t.Errorf("CopyText(true) = %q, want %q", got, want)
+	}
+}
+
+// TestPathMessagesToolName checks that the tool name stands in only for an
+// assistant message without text.
+func TestPathMessagesToolName(t *testing.T) {
+	a, s := newTestApp(t)
+	appendMsg(t, s, provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{
+		provider.Text("reading"), {Type: provider.BlockToolCall, ID: "c1", Name: "read"},
+	}})
+	appendMsg(t, s, provider.Message{Role: provider.RoleAssistant})
+	got := a.PathMessages(provider.RoleAssistant)
+	if len(got) != 2 || got[0].Text != "" || got[0].ToolName != "" || got[1].Text != "reading" || got[1].ToolName != "" {
+		t.Errorf("path messages = %+v", got)
+	}
+}
+
+// TestPathMessagesAcrossCompaction checks that entries without a message on
+// the path, such as a compaction, do not hide the messages before them.
+func TestPathMessagesAcrossCompaction(t *testing.T) {
+	a, s := newTestApp(t)
+	u1 := appendMsg(t, s, provider.UserText("one"))
+	appendMsg(t, s, provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{provider.Text("answer")}})
+	if _, err := s.Append(session.Entry{Type: session.TypeCompaction, Summary: "S", FirstKept: u1}); err != nil {
+		t.Fatal(err)
+	}
+	u2 := appendMsg(t, s, provider.UserText("two"))
+	got := a.PathMessages(provider.RoleUser)
+	if len(got) != 2 || got[0].ID != u2 || got[1].ID != u1 {
+		t.Errorf("user messages = %+v, want two then one", got)
+	}
+}

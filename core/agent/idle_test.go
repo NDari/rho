@@ -90,6 +90,13 @@ func TestIdleCompactionSkips(t *testing.T) {
 			t.Error("compacted a context below idle_compaction_min_tokens")
 		}
 	})
+	t.Run("at the minimum it compacts", func(t *testing.T) {
+		a, rec := newIdleAgent(t, config.DefaultIdleCompactionMinTokens, fake.Step{Text: "SUMMARY"})
+		a.idleCompact(a.idleGen)
+		if ends := compactionEnds(rec); len(ends) != 1 || ends[0].Error != "" {
+			t.Errorf("compaction_end events = %+v, want one that succeeded", ends)
+		}
+	})
 	t.Run("stale timer", func(t *testing.T) {
 		a, rec := newIdleAgent(t, 60000)
 		a.idleCompact(a.idleGen - 1)

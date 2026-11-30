@@ -359,3 +359,37 @@ func TestSummarizeAsideErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestAsideReportsSessionChanged checks that starting and ending a side
+// conversation tell frontends, with the new position's aside flag.
+func TestAsideReportsSessionChanged(t *testing.T) {
+	a, rec, _ := newTestAgent(t, fake.New("fake", fake.Step{Text: "main"}))
+	runTurn(t, a, "q")
+	lastChange := func() []bool {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		var out []bool
+		for _, e := range rec.events {
+			if sc, ok := e.(events.SessionChanged); ok {
+				out = append(out, sc.Aside)
+			}
+		}
+		return out
+	}
+	if err := a.StartAside(); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastChange(); !slices.Equal(got, []bool{true}) {
+		t.Fatalf("session_changed aside flags after StartAside = %v, want [true]", got)
+	}
+	if err := a.EndAside("the note"); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastChange(); !slices.Equal(got, []bool{true, false}) {
+		t.Errorf("session_changed aside flags after EndAside = %v, want [true false]", got)
+	}
+	want := []string{"user:q", "assistant:main", "user:[Note carried back from a side conversation]\nthe note"}
+	if got := texts(a.Session().BuildContext().Messages); !slices.Equal(got, want) {
+		t.Errorf("main conversation = %q, want %q", got, want)
+	}
+}

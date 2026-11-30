@@ -94,3 +94,86 @@ func TestKeepTokens(t *testing.T) {
 		t.Errorf("tiny window keep = %d", got)
 	}
 }
+
+// TestFindCutChoices pins down where the cut falls: the first message
+// that brings the kept tokens to keepTokens, moved earlier past tool
+// results and messages without an entry id.
+func TestFindCutChoices(t *testing.T) {
+	// Each message is 100 tokens (96*4 characters plus 4 of overhead).
+	roles := []provider.Role{provider.RoleUser, provider.RoleAssistant, provider.RoleUser, provider.RoleAssistant, provider.RoleToolResult, provider.RoleAssistant}
+	msgs := make([]provider.Message, len(roles))
+	for i, r := range roles {
+		msgs[i] = msg(r, 96)
+	}
+	all := []string{"a", "b", "c", "d", "e", "f"}
+	tests := []struct {
+		name string
+		ids  []string
+		keep int
+		want int
+	}{
+		{"budget reached exactly", all, 100, 5},
+		{"budget reached on a tool result moves to its call", all, 200, 3},
+		{"message without an entry id is skipped", []string{"a", "b", "c", "", "e", "f"}, 200, 2},
+		{"fewer ids than messages", all[:5], 100, 3},
+		{"large budget keeps all but the first", all, 100000, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cut, ok := FindCut(msgs, tt.ids, tt.keep)
+			if !ok || cut != tt.want {
+				t.Errorf("FindCut = %d, %t, want %d, true", cut, ok, tt.want)
+			}
+		})
+	}
+}
+
+func TestShouldCompactLimits(t *testing.T) {
+	tests := []struct {
+		name                    string
+		tokens, window, reserve int
+		want                    bool
+	}{
+		{"unknown window never compacts", 50000, 0, 16000, false},
+		{"exactly the usable window", 48000, 64000, 16000, false},
+		{"one token over", 48001, 64000, 16000, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ShouldCompact(tt.tokens, tt.window, tt.reserve); got != tt.want {
+				t.Errorf("ShouldCompact(%d, %d, %d) = %t, want %t", tt.tokens, tt.window, tt.reserve, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestKeepTokensUnknownWindow(t *testing.T) {
+	// Without a known window there is nothing to cap against.
+	if got := KeepTokens(20000, 0, 16000); got != 20000 {
+		t.Errorf("KeepTokens with no window = %d, want 20000", got)
+	}
+}
+
+// TestTranscriptShortening checks the exact text of a shortened tool
+// result: the head and tail halves, and how many characters were left
+// out.
+func TestTranscriptShortening(t *testing.T) {
+	tests := []struct {
+		name   string
+		result string
+		max    int
+		want   string
+	}{
+		{"shortened", "abcdefghij", 4, "[tool result]\nab\n[... 6 characters omitted ...]\nij"},
+		{"exactly the limit is kept", "abcd", 4, "[tool result]\nabcd"},
+		{"no limit", "abcdefghij", 0, "[tool result]\nabcdefghij"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msgs := []provider.Message{{Role: provider.RoleToolResult, Content: []provider.Block{provider.ToolResult("a", tt.result, false)}}}
+			if got := Transcript(msgs, tt.max); got != tt.want {
+				t.Errorf("Transcript = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
