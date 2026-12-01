@@ -523,7 +523,7 @@ func (m *Model) helpText() string {
 - ctrl+f: search the transcript · pgup/pgdown, shift+↑/↓, mouse wheel: scroll · ctrl+end: follow
 - ↑/↓ on the first/last line: prompt history · tab: accept completion
 - @path attaches a file · start a message with // to send a literal slash
-- Drag with the mouse to select text and copy it; shift+drag uses the terminal's own selection (or use /copy)
+- Drag with the mouse to select text and copy it, or click in the input to move the cursor; shift+drag uses the terminal's own selection (or use /copy)
 
 **Commands**
 

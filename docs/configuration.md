@@ -64,7 +64,7 @@ Rho asks GitHub for the latest release at most once a day, when the TUI or the G
 	"tui": {
 		"side_by_side_width": 160,   // show diffs side by side at this terminal width or more
 		"show_thinking":      false, // start with thinking expanded (ctrl+t toggles)
-		"mouse_select":       true,  // drag to select transcript text and copy it; false: the terminal's own selection
+		"mouse_select":       true,  // drag to select text and copy it, click in the input to move the cursor; false: the terminal's own selection
 	},
 
 	"compaction": {

@@ -112,6 +112,7 @@ type Model struct {
 	flash      string
 	flashUntil time.Time
 	sel        *selection
+	inputDrag  bool // a mouse drag in the input box is selecting its text
 
 	busy         bool
 	frame        int
@@ -192,6 +193,7 @@ func (m *Model) applyInputStyles() {
 		st.Text = lipgloss.NewStyle().Foreground(c(m.theme.Text))
 		st.Placeholder = lipgloss.NewStyle().Foreground(c(m.theme.Muted))
 		st.EndOfBuffer = lipgloss.NewStyle()
+		st.Selection = lipgloss.NewStyle().Reverse(true) // as in the transcript
 	}
 	s.Cursor.Color = c(m.theme.Accent)
 	m.input.SetStyles(s)

@@ -94,7 +94,7 @@ var FileFields = []Field{
 		Description: "Extensions not to start. /extensions turns them on and off too."},
 
 	{Key: "tui.mouse_select", Label: "Mouse selection", Kind: "bool", Section: "Terminal", Default: true,
-		Description: "In the terminal, drag to select text and copy it. Off: the terminal's own selection."},
+		Description: "In the terminal, drag to select text and copy it, and click in the input to move the cursor. Off: the terminal's own selection."},
 	{Key: "tui.side_by_side_width", Label: "Side-by-side diffs", Kind: "int", Section: "Terminal",
 		Description: "Show diffs side by side when the terminal is at least this wide (0: never)."},
 }

@@ -48,18 +48,63 @@ func (m *Model) transcriptPos(x, y int) textPos {
 	return textPos{line: m.offset + y, col: max(0, x)}
 }
 
+// inputTop is the screen row of the input box's first text row: below it
+// are the box's bottom border, a blank line and the status bar.
+func (m *Model) inputTop() int { return m.height - m.inputContentHeight() - 3 }
+
+// onInput reports whether a screen row holds the input box's text.
+func (m *Model) onInput(y int) bool {
+	top := m.inputTop()
+	return m.search == nil && y >= top && y < top+m.inputContentHeight()
+}
+
+// handleInputMouse moves the input's cursor on a click and selects its
+// text on a drag, copying it on release. The text is one column in from
+// the box's edge.
+func (m *Model) handleInputMouse(msg tea.MouseMsg) tea.Cmd {
+	mouse := msg.Mouse()
+	x, y := mouse.X-1, mouse.Y-m.inputTop()
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		m.inputDrag = true
+		m.input.BeginSelection(x, y)
+	case tea.MouseMotionMsg:
+		m.input.ExtendSelection(x, y)
+	case tea.MouseReleaseMsg:
+		m.inputDrag = false
+		m.input.ExtendSelection(x, y)
+		m.input.EndSelection()
+		if text := m.input.SelectedText(); text != "" {
+			m.setFlash(fmt.Sprintf("copied %s", plural(len([]rune(text)), "character")))
+			m.afterInputChange()
+			return tea.Batch(tea.SetClipboard(text), tea.SetPrimaryClipboard(text))
+		}
+	}
+	m.afterInputChange()
+	return nil
+}
+
 func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 	if !m.mouseSelectOn() {
 		m.sel = nil
+		m.inputDrag = false
 		return nil
 	}
 	mouse := msg.Mouse()
+	if _, click := msg.(tea.MouseClickMsg); click && mouse.Button == tea.MouseLeft && m.onInput(mouse.Y) {
+		m.sel = nil
+		return m.handleInputMouse(msg)
+	}
+	if m.inputDrag {
+		return m.handleInputMouse(msg)
+	}
 	switch msg.(type) {
 	case tea.MouseClickMsg:
 		m.sel = nil
 		if mouse.Button != tea.MouseLeft || mouse.Y >= m.transcriptHeight() {
 			return nil
 		}
+		m.input.ClearSelection()
 		if m.dirty {
 			m.rebuildLines()
 		}

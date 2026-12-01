@@ -330,7 +330,7 @@ Built with Bubble Tea, Bubbles, Lip Gloss, Glamour (markdown) and Chroma (syntax
 ### Input
 - Multi-line editor, history, paste handling.
 - Completion for `/commands` and `@file` paths (inserts file reference/contents).
-- Mouse: the wheel scrolls; dragging selects transcript text and copies it on release (OSC 52, to both the clipboard and the primary selection). On by default; `tui.mouse_select = false` leaves selection to the terminal. Shift+drag always uses the terminal's selection.
+- Mouse: the wheel scrolls; dragging selects transcript or input text and copies it on release (OSC 52, to both the clipboard and the primary selection); in the input, a click moves the cursor and typing or deleting replaces the selection. On by default; `tui.mouse_select = false` leaves selection to the terminal. Shift+drag always uses the terminal's selection.
 - Keys: Enter send · Shift+Enter / Alt+Enter / Ctrl+J newline · Esc cancel · Ctrl+C cancel/clear/quit (twice) · Ctrl+G edit the input in `$VISUAL` or `$EDITOR` (else `vi`, or `notepad` on Windows; editors with arguments such as `code --wait` work; the text comes back unsent, and an empty file or a failed editor leaves the input as it was) · while busy: Enter steers, Alt+Enter queues a follow-up.
 - Each turn ends with a note of how long it took ("turn took 1m23s", or "cancelled after 5s"). It is shown live only, not saved in the session.
 - Closing the terminal (SIGHUP) or SIGTERM quits as `/quit` does: the turn and any running command are cancelled and the session is saved.

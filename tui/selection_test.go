@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -213,5 +214,57 @@ func TestHighlightSelectionRows(t *testing.T) {
 	body = m.highlightSelection(append([]string(nil), lines...), 0)
 	if body[0] != "zero" || body[1] != rev.Render("on")+"e two" {
 		t.Errorf("rows = %q", body[:2])
+	}
+}
+
+// TestInputMouse checks that a click in the input box moves its cursor and
+// a drag selects and copies its text.
+func TestInputMouse(t *testing.T) {
+	m := newSelectModel(t, []string{"transcript"}, 0)
+	m.input.SetValue("hello world\nsecond line")
+	top := m.inputTop()
+	if rows := strings.Split(m.View().Content, "\n"); top < 0 || top+1 >= len(rows) ||
+		!strings.Contains(stripANSI(rows[top]), " hello world") || !strings.Contains(stripANSI(rows[top+1]), " second line") {
+		t.Fatalf("input text is not at rows %d and %d", top, top+1)
+	}
+
+	// The text starts one column in, so X 7 is column 6.
+	m.Update(tea.MouseClickMsg{X: 7, Y: top + 1, Button: tea.MouseLeft})
+	if _, cmd := m.Update(tea.MouseReleaseMsg{X: 7, Y: top + 1, Button: tea.MouseLeft}); cmd != nil || m.input.HasSelection() {
+		t.Error("a plain click copied or selected")
+	}
+	if m.input.Line() != 1 || m.input.Column() != 6 {
+		t.Errorf("click: cursor at %d:%d, want 1:6", m.input.Line(), m.input.Column())
+	}
+
+	m.Update(tea.MouseClickMsg{X: 7, Y: top, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: 3, Y: top + 1, Button: tea.MouseLeft})
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: 7, Y: top + 1, Button: tea.MouseLeft})
+	if cmd == nil {
+		t.Error("release did not copy")
+	}
+	if got := m.input.SelectedText(); got != "world\nsecond" {
+		t.Errorf("selected %q", got)
+	}
+	// Typing replaces the selection.
+	typeText(m, "x")
+	if got := m.input.Value(); got != "hello x line" {
+		t.Errorf("typed over the selection: %q", got)
+	}
+
+	// A click in the transcript clears the input's selection.
+	m.input.SelectAll()
+	m.Update(tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft})
+	if m.input.HasSelection() {
+		t.Error("a transcript click kept the input selection")
+	}
+
+	// Off: clicks leave the input alone.
+	off := false
+	m.app.Config.TUI.MouseSelect = &off
+	m.input.SetValue("hello")
+	m.Update(tea.MouseClickMsg{X: 1, Y: m.inputTop(), Button: tea.MouseLeft})
+	if m.input.Column() != 5 {
+		t.Errorf("click with mouse_select off moved the cursor to %d", m.input.Column())
 	}
 }
