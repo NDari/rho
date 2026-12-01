@@ -184,7 +184,7 @@ func TestBashTruncationWithoutNewline(t *testing.T) {
 	tests := []struct{ name, command, header string }{
 		{"one long line", "head -c 60000 /dev/zero | tr '\\0' 0",
 			"[Output truncated: showing the last 1 line of 1 (58.6 KB total). Full output: "},
-		{"lines, the last unterminated", "seq 1 2500 | head -c -1",
+		{"lines, the last unterminated", "seq 1 2499; printf 2500",
 			"[Output truncated: showing the last 2000 lines of 2500 (11.1 KB total). Full output: "},
 	}
 	for _, tt := range tests {

@@ -234,10 +234,12 @@ func TestStalledStream(t *testing.T) {
 func TestSlowStreamIsNotStalled(t *testing.T) {
 	body := replay.Recording("llamacpp_chat_tool_call.sse")
 	evs := replay.Events(body)
-	srv := replay.New(replay.Reply{Body: body, Gap: 2 * time.Millisecond})
+	// The idle timeout is far above the gap so a slow test machine does
+	// not trip it, and the stream still lasts more than twice as long.
+	gap, idle := 4*time.Millisecond, 300*time.Millisecond
+	srv := replay.New(replay.Reply{Body: body, Gap: gap})
 	defer srv.Close()
-	idle := 60 * time.Millisecond
-	if total := time.Duration(len(evs)) * 2 * time.Millisecond; total < 2*idle {
+	if total := time.Duration(len(evs)) * gap; total < 2*idle {
 		t.Fatalf("recording too short for the test: %s", total)
 	}
 	var c collected
