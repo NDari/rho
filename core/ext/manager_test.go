@@ -530,8 +530,10 @@ func TestCommandTimeout(t *testing.T) {
 			return struct{}{}, nil
 		},
 	}}, nil)
-	r.m.SetTimeout(20 * time.Millisecond)
 	r.start()
+	// Set after the start so a slow test machine does not time out
+	// initialize.
+	r.m.SetTimeout(20 * time.Millisecond)
 	if err := r.m.RunCommand(context.Background(), "slow", ""); err == nil || err.Error() != "command/run: no reply within 200ms" {
 		t.Errorf("slow command = %v, want a timeout after 200ms", err)
 	}

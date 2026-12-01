@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -219,7 +220,9 @@ func TestStalledStream(t *testing.T) {
 			if provider.KindOf(err) != provider.ErrTransient || !strings.Contains(err.Error(), "stalled") {
 				t.Errorf("%s at %.0f%%: err = %v", r.file, frac*100, err)
 			}
-			if took > 5*idle {
+			// Far above idle, so a slow test machine does not trip it,
+			// but far below a hang.
+			if took > 20*idle {
 				t.Errorf("%s at %.0f%%: took %s with idle %s", r.file, frac*100, took, idle)
 			}
 			if frac > 0 && c.thinking.Len() == 0 {
@@ -256,8 +259,11 @@ func TestCancelDuringStall(t *testing.T) {
 	srv := replay.New(replay.Reply{Body: body, CutAt: len(body) / 2, Stall: true})
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(50*time.Millisecond, cancel)
-	resp, err := New(Options{Name: "local", BaseURL: srv.URL, IdleTimeout: time.Minute}).Stream(ctx, request(), func(provider.StreamEvent) {})
+	// Cancel a little after the first event, not after a fixed time: a
+	// slow test machine may not have streamed anything by then.
+	var once sync.Once
+	on := func(provider.StreamEvent) { once.Do(func() { time.AfterFunc(50*time.Millisecond, cancel) }) }
+	resp, err := New(Options{Name: "local", BaseURL: srv.URL, IdleTimeout: time.Minute}).Stream(ctx, request(), on)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}

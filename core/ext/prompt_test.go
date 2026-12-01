@@ -64,13 +64,15 @@ func startGate(t *testing.T, ui ext.UI) *ext.Manager {
 		UI:     ui,
 		Launch: inProcess,
 	})
-	// before_tool_call gets 10 times this: one second.
-	m.SetTimeout(100 * time.Millisecond)
 	m.Start(context.Background())
 	t.Cleanup(m.Stop)
 	if exts := m.Extensions(); len(exts) != 1 || exts[0].Status != ext.StatusRunning {
 		t.Fatalf("extension not running: %s", m.Describe())
 	}
+	// before_tool_call gets 10 times this: one second. It is set after the
+	// start: interpreting the extension under -race on a slow machine can
+	// take longer than this, and initialize would time out.
+	m.SetTimeout(100 * time.Millisecond)
 	return m
 }
 

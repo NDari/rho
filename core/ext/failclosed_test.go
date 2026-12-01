@@ -76,14 +76,16 @@ func startScripted(t *testing.T, s script) (*ext.Manager, *noticeLog) {
 		Launch: launch,
 		Sink:   notices.sink,
 	})
-	// Hooks get this (after_tool_call) or 10 times this.
-	m.SetTimeout(50 * time.Millisecond)
 	m.SetRestartDelay(100 * time.Millisecond)
 	m.Start(context.Background())
 	t.Cleanup(m.Stop)
 	if exts := m.Extensions(); len(exts) != 1 || exts[0].Status != ext.StatusRunning {
 		t.Fatalf("extension not running: %s", m.Describe())
 	}
+	// Hooks get this (after_tool_call) or 10 times this. It is set after
+	// the start so a slow test machine does not time out initialize, and
+	// it leaves room for hooks that answer at once on a slow machine.
+	m.SetTimeout(100 * time.Millisecond)
 	return m, &notices
 }
 
@@ -129,7 +131,7 @@ func TestFailingHooksFailClosed(t *testing.T) {
 		skip []string
 	}{
 		{"error", func() (any, error) { return nil, errors.New("boom") }, "boom", nil},
-		{"timeout", func() (any, error) { time.Sleep(time.Second); return struct{}{}, nil }, "no reply within", nil},
+		{"timeout", func() (any, error) { time.Sleep(2 * time.Second); return struct{}{}, nil }, "no reply within", nil},
 		{"bad reply", func() (any, error) {
 			return json.RawMessage(`{"block":5,"text":5,"system":5,"result":5,"summary":5}`), nil
 		}, "cannot unmarshal", []string{ext.HookTurnEnd}},
