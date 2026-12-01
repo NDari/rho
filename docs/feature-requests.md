@@ -13,6 +13,16 @@ Ideas for Rho, mostly the TUI and GUI, that are not built yet, with the notes fr
 | 7 | Built-in source code for the model | core | core | to discuss |
 | 8 | Shared theme set (UI, syntax highlighting, export) | done | done | done |
 | 9 | Custom commands that run a program (`/diff`) | done | no | done |
+| 10 | Rho's context for commands | yes | later | to discuss |
+| 11 | Command output into the input box | yes | yes | to discuss |
+| 12 | Command output attached to or sent as a message | yes | yes | to discuss |
+| 13 | Background commands | yes | yes | to discuss |
+| 14 | Commands in a tmux pane or popup | yes | no | to discuss |
+| 15 | Commands on events (user hooks) | yes | yes | to discuss |
+| 16 | Project commands with trust | yes | later | to discuss |
+| 17 | Extensions that run terminal programs | yes | no | to discuss |
+| 18 | Key bindings for commands | yes | yes | waits for remapping |
+| 19 | Driving a running Rho from the shell | yes | yes | to discuss |
 
 ## 1. File restore and a changes view
 
@@ -161,6 +171,96 @@ Decided while discussing it:
 - **Placeholders** as in prompt templates (`$ARGS`, `$1`), with the arguments as typed; without them, the arguments go at the end.
 - **The session sees nothing** of what ran. Attaching a command's output to the next message could come later.
 - **Settings window:** edited in the file, as `tui.keybindings` is, since the forms have no field for a map of commands.
+
+## 10. Rho's context for commands
+
+**To discuss.** Commands (item 9) and `/shell` know nothing about Rho today, which is what a tmux pane next to Rho already gives. Passing Rho's state in is what makes them more than that. Each run would get environment variables (or temporary files for long values):
+
+- `RHO_SESSION`: the session file (JSONL), so a script can read the conversation.
+- `RHO_LAST_REPLY`: a file with the last answer.
+- `RHO_INPUT`: what is in the input box.
+- `RHO_CHANGED_FILES`: the files the agent edited in this session or turn.
+- `RHO_MODEL`, `RHO_PROJECT_ROOT`.
+
+Examples: `/agentdiff` as `git diff -- $RHO_CHANGED_FILES | bat` (only what the agent touched), `/review` opening the changed files in `$EDITOR`, `/reply` showing the last answer in a Markdown viewer.
+
+Open: one variable per value against one JSON file with everything; whether "changed files" means this turn or the whole session (maybe both); a list of paths in one variable needs a separator that survives every shell, so a file may be better. Small.
+
+## 11. Command output into the input box
+
+**To discuss.** A per-command `"output": "input"` puts what the command prints into the input box, as Ctrl+G already does for the editor. Nothing is sent.
+
+Examples: `/pick` as `fd | fzf -m` inserting `@path` references for the files chosen; `/commit` as `git log --oneline | fzf` inserting a hash; `/dictate` running a speech-to-text tool; a prompt library picked with fzf.
+
+Open: insert at the cursor or replace the input (maybe `"output": "replace"` as well); trimming the trailing newline; turning each line into `@path` for file pickers, or leaving that to the command. Small, and the most capability for the code it needs. With item 13 it also works in the GUI.
+
+## 12. Command output attached to or sent as a message
+
+**To discuss.** Two more output modes:
+
+- `"output": "attach"`: keep the output and attach it to the next message, shown in the input area as an attachment. For example `/test` runs the tests, then the user types "fix these".
+- `"output": "send"`: send the output as a message at once.
+
+This is what item 9 left out ("the session sees nothing"), but per command and only when the command asks for it. Open: a size limit and what to do over it (cut, as tool results are, or refuse); whether an attachment is saved in the session as part of the user's message or as its own entry; showing the attachment before it is sent.
+
+## 13. Background commands
+
+**To discuss.** A per-command `"mode": "background"` runs the command without taking the terminal. Rho keeps running and shows the output as a notice in the transcript when the command ends (or only on failure).
+
+Examples: a build, `notify-send`, a sync script. It also lets the GUI run commands, since it needs no terminal, and with item 11 a background command can fill the input.
+
+Open: whether a running background command shows in the status bar; cancelling one; a time limit; whether its output is kept anywhere after the notice.
+
+## 14. Commands in a tmux pane or popup
+
+**To discuss.** A per-command `"mode": "pane"` (or a setting for `/shell`) runs the command in a tmux split (`tmux split-window`) or popup (`tmux display-popup`) when Rho runs inside tmux (`$TMUX` is set), so Rho stays on screen.
+
+- A popup attached to a tmux session per Rho comes close to the persistent popup terminal first asked for with `/shell`: Esc-free toggling, state kept between opens. That session must be ended when Rho quits, and Rho can't end it if Rho is killed (see `/shell`).
+- Other terminals with control commands (kitty, WezTerm) could come later.
+
+Open: what happens outside tmux (fall back to `"terminal"`, or refuse); how output modes (items 11 and 12) work when the program runs in another pane.
+
+## 15. Commands on events (user hooks)
+
+**To discuss.** Commands that run when something happens instead of when typed, with `"on"`: turn end, an approval waiting, a turn failing, session start. They would usually run in the background (item 13).
+
+Examples: `notify-send` on turn end or approval, which covers item 3 (notifications) without notification code in Rho; `gofmt` or a linter after each turn, with the output in the transcript.
+
+These are the user's own hooks, beside extension hooks (spec §12). Open: which events; whether a hook can stop anything (probably not: extensions are for that); the context each event gives (item 10); not running a hook while the user is in `/shell`.
+
+## 16. Project commands with trust
+
+**To discuss.** Item 9 allows commands only in the global config, since a project's commands would run whatever a cloned repository defines. With the trust prompt project extensions get (spec §12.3), a repository could ship its own `/test`, `/run` or `/deploy-staging`.
+
+Open: trust per project or per command; asking again when a command's line changes; how project commands show in `/help` (marked as the project's).
+
+## 17. Extensions that run terminal programs
+
+**To discuss.** An extension API call that hands the terminal to a program, as commands do, and returns its exit status and (optionally) its output. Extensions can already ask the user through prompts; this would let them build on terminal tools: fzf pickers, a lazygit step after a turn, an approval that opens each hunk in `vimdiff`.
+
+It would also make commands shareable as extension packs instead of config entries. Open: TUI only (the GUI has no terminal, item 6), so extensions need to know whether it is available; which extension runtimes get it (spec §12).
+
+## 18. Key bindings for commands
+
+**Waits for key remapping** (`tui.keybindings` is read but not applied yet). Once keys can be remapped, a binding could run a command, for example `"ctrl+x d": "/diff"`. Open: the same key questions as Ctrl+T earlier: many combinations reach Rho only in some terminals.
+
+## 19. Driving a running Rho from the shell
+
+**To discuss.** Export a local socket (`RHO_SOCKET`) into `/shell`, commands and hooks, so that a script or the user in `/shell` can talk to the running Rho:
+
+- `rho attach build.log`: attach a file to the next message.
+- `rho say "why does this fail?"`: send a message.
+- `rho input "..."`: put text in the input box.
+
+RPC mode (`rpcmode/`, spec §11) already has a protocol for other programs to drive Rho; this would serve it on a socket for the running TUI (and GUI). It makes `/shell` a second way to drive Rho instead of a side room. The largest of these items. Open: which methods to offer (read-only first?); socket permissions (only the user); Windows (named pipes); what happens when two Rho processes run.
+
+### Suggested order (items 10 to 19)
+
+1. Items 10 and 11: small, and they open the most.
+2. Items 13 and 15: background commands and events, which bring notifications (item 3).
+3. Item 12, once commands may feed the model.
+4. Item 14.
+5. Items 17 and 19: larger designs, each to discuss on its own.
 
 ## Other ideas from the same review
 
