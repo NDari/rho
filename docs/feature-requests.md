@@ -23,6 +23,7 @@ Ideas for Rho, mostly the TUI and GUI, that are not built yet, with the notes fr
 | 17 | Extensions that run terminal programs | yes | no | to discuss |
 | 18 | Key bindings for commands | yes | yes | waits for remapping |
 | 19 | Driving a running Rho from the shell | yes | yes | to discuss |
+| 20 | Prefixes: `/` for Rho, `:` for commands, `!` for shell lines | yes | partly | to discuss |
 
 ## 1. File restore and a changes view
 
@@ -253,6 +254,31 @@ It would also make commands shareable as extension packs instead of config entri
 - `rho input "..."`: put text in the input box.
 
 RPC mode (`rpcmode/`, spec §11) already has a protocol for other programs to drive Rho; this would serve it on a socket for the running TUI (and GUI). It makes `/shell` a second way to drive Rho instead of a side room. The largest of these items. Open: which methods to offer (read-only first?); socket permissions (only the user); Windows (named pipes); what happens when two Rho processes run.
+
+## 20. Prefixes: `/` for Rho, `:` for commands, `!` for shell lines
+
+**To discuss.** Today one `/` namespace holds built-in commands, prompt templates, extension commands and the commands of `tui.commands` (item 9), so a name clash needs a rule (built-ins win, with a warning). Giving whatever runs a program its own prefix separates the two:
+
+- **`/`** talks to Rho: built-in commands, prompt templates and extension commands.
+- **`:name args`** runs a configured command (`:diff main`). Typing `:` lists only these, so the list stays short and can be searched.
+- **`!line`** runs a raw line in the user's shell (`!git log -5`), replacing `/shell COMMAND`.
+
+Why:
+
+- **Security:** a leading `:` or `!` shows that a program will run, and no `/` command can run one. A clash can no longer turn a Rho command into a program, and project commands (item 16) could not shadow a built-in.
+- **Ergonomics:** the namespaces can't collide, so the "built-ins win" rule and its warning go away; each prefix gets its own short list.
+
+Agreed so far: `!` for raw lines, `:` for configured commands.
+
+Open:
+
+- **Where the output goes ("redirect").** In other harnesses `!` output usually goes into the conversation, so users may expect the model to see it. Leaning that way (with item 12), but undecided: today nothing a command does reaches the session.
+- **Plain `!`:** whether `!` alone opens the interactive shell, and whether `/shell` stays as an alias that is easy to find. `/shell` is not released yet, so it can still change.
+- **Messages that start with `!` or `:`** ("!important", ":)") need an escape, as `//` sends a literal slash today.
+- **History:** whether `!` and `:` lines get their own history, like shell history, apart from prompts.
+- **Look:** the input box could change color in `!` or `:` mode, so it is clear that something will run.
+- **Search:** fuzzy matching for the `:` list, and maybe for `/` completion too (prefix matching today).
+- **GUI:** it has no terminal, so `:` commands are disabled there until background commands (item 13); `!` lines could run in the background with the output as a notice.
 
 ### Suggested order (items 10 to 19)
 
