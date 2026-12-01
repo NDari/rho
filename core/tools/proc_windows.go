@@ -100,6 +100,9 @@ func findShell(override string) (string, error) {
 	return "", errors.New("Git Bash not found; install Git for Windows or set bash.shell in ~/.rho/config.jsonc")
 }
 
+// FindShell locates Git Bash as the bash tool does, for the TUI's /shell.
+func FindShell(override string) (string, error) { return findShell(override) }
+
 func isWSLBash(p string) bool {
 	sys := strings.ToLower(os.Getenv("SystemRoot"))
 	lp := strings.ToLower(p)

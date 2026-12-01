@@ -150,7 +150,7 @@ func TestHelpListsCommands(t *testing.T) {
 		name, _, _ := strings.Cut(l, ":")
 		names = append(names, name)
 	}
-	want := "- /aside,- /back,- /compact,- /config,- /context,- /copy,- /export,- /extensions,- /fork,- /help,- /keybindings,- /label,- /lint,- /model,- /new,- /quit,- /reload,- /resume,- /review,- /rewind,- /theme,- /tree"
+	want := "- /aside,- /back,- /compact,- /config,- /context,- /copy,- /export,- /extensions,- /fork,- /help,- /keybindings,- /label,- /lint,- /model,- /new,- /quit,- /reload,- /resume,- /review,- /rewind,- /shell,- /theme,- /tree"
 	if got := strings.Join(names, ","); got != want {
 		t.Errorf("commands = %s\nwant       %s", got, want)
 	}

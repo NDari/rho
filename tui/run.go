@@ -93,12 +93,15 @@ func Run(a *app.App, o Options) error {
 	}
 	// A closed terminal sends SIGHUP, which would otherwise kill rho before
 	// the cleanup below and leave a running command's process group behind.
+	// Bubble Tea quits on SIGTERM, but not while /shell runs, so both end
+	// the shell here first.
 	done := make(chan struct{})
 	hup := make(chan os.Signal, 1)
-	signal.Notify(hup, syscall.SIGHUP)
+	signal.Notify(hup, syscall.SIGHUP, syscall.SIGTERM)
 	go func() {
 		select {
 		case <-hup:
+			m.hangUpShell()
 			p.Quit()
 		case <-done:
 		}

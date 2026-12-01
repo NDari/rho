@@ -32,6 +32,7 @@ var builtinCommands = []commandInfo{
 	{"config", "change and save settings [key value]"},
 	{"extensions", "list extensions and turn them on or off"},
 	{"reload", "restart extensions and reload context files"},
+	{"shell", "open a shell in the working directory (exit to return)"},
 	{"keybindings", "list the key bindings"},
 	{"help", "show keys and commands"},
 	{"quit", "exit Rho"},
@@ -243,6 +244,8 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			return nil
 		}
 		return m.reload()
+	case "shell":
+		return m.openShell()
 	default:
 		for _, t := range m.app.Templates {
 			if t.Name == name {

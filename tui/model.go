@@ -126,6 +126,8 @@ type Model struct {
 	uiReqs       chan tea.Msg
 	quitting     bool
 	ext          ExtensionCommands
+	// shell is the /shell process while it runs.
+	shell atomic.Pointer[os.Process]
 	// uiSeq numbers extension prompts; prompts are those on screen.
 	uiSeq   atomic.Int64
 	prompts map[int64]openPrompt
@@ -335,6 +337,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case editorDoneMsg:
 		m.finishEditor(msg)
+		return m, nil
+
+	case shellDoneMsg:
+		m.finishShell(msg)
 		return m, nil
 
 	case tea.KeyPressMsg:
