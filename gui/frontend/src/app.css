@@ -139,6 +139,8 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font);
+  font-weight: bold;
+  font-style: italic;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
