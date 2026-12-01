@@ -393,6 +393,36 @@ func TestHistoryKeys(t *testing.T) {
 	}
 }
 
+// TestHistoryPastCommand checks that a recalled command opens no
+// completion menu, so down still leads back to the draft, and that
+// editing it opens the menu again.
+func TestHistoryPastCommand(t *testing.T) {
+	m, _ := newTestModel(t)
+	m.hist.add("/compact")
+	m.hist.add("second")
+	m.input.SetValue("line one\nline two")
+	for range 4 {
+		m.handleKey(press("up"))
+	}
+	if got := m.input.Value(); got != "/compact" || m.comp != nil {
+		t.Fatalf("up to the command: %q, menu %v", got, m.comp != nil)
+	}
+	for range 3 {
+		m.handleKey(press("down"))
+	}
+	if got := m.input.Value(); got != "line one\nline two" {
+		t.Fatalf("back down: %q", got)
+	}
+
+	for range 3 {
+		m.handleKey(press("up"))
+	}
+	m.handleKey(press("backspace"))
+	if m.input.Value() != "/compac" || m.comp == nil {
+		t.Errorf("edited command: %q, menu %v", m.input.Value(), m.comp != nil)
+	}
+}
+
 func TestHistory_DedupAndLimit(t *testing.T) {
 	dir := t.TempDir()
 	h := loadHistory(dir)

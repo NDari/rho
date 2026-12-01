@@ -552,7 +552,9 @@ func (m *Model) updateCompletion() {
 	val := m.input.Value()
 	lines := strings.Split(val, "\n")
 	row := m.input.Line()
-	if row >= len(lines) {
+	// A recalled entry opens no menu until it is edited, so up and down
+	// keep moving through history (back to the draft).
+	if row >= len(lines) || m.hist.showing(val) {
 		m.comp = nil
 		return
 	}

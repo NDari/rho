@@ -179,6 +179,9 @@
       if (h != null) {
         value = h;
         caret = h.length;
+        // A recalled entry opens no completions until it is edited, so the
+        // arrows keep moving through history (back to the draft).
+        dismissed = true;
         e.preventDefault();
         queueMicrotask(resize);
       }

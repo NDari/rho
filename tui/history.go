@@ -69,6 +69,11 @@ func (h *history) prev(current string) (string, bool) {
 	return h.entries[h.pos], true
 }
 
+// showing reports whether s is the entry being browsed, unedited.
+func (h *history) showing(s string) bool {
+	return h.pos < len(h.entries) && h.entries[h.pos] == s
+}
+
 func (h *history) next() (string, bool) {
 	if h.pos >= len(h.entries) {
 		return "", false
