@@ -249,7 +249,7 @@
               </div>
             {/each}
             {#if section === "Terminal"}
-              <p class="muted">Key bindings are edited in the file (<code>tui.keybindings</code>).</p>
+              <p class="muted">Key bindings and commands are edited in the file (<code>tui.keybindings</code>, <code>tui.commands</code>).</p>
             {/if}
           </div>
         {/if}

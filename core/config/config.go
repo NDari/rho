@@ -220,7 +220,26 @@ type TUI struct {
 	// on release (default true). When false, use the terminal's own
 	// selection (usually shift+drag).
 	MouseSelect *bool `json:"mouse_select"`
+	// Commands are slash commands that run a program in place of the TUI,
+	// by name (global config only).
+	Commands map[string]Command `json:"commands"`
 }
+
+// Command is a TUI slash command that runs a program in the terminal.
+type Command struct {
+	// Run is the command line, run by the user's shell. $ARGS, $1… and
+	// ${1}… are replaced by the arguments as typed; without them, the
+	// arguments go at the end.
+	Run string `json:"run"`
+	// Description is shown in completion and /help.
+	Description string `json:"description"`
+	// Pause waits for a key after the program exits, so its output can be
+	// read (default true). Interactive programs don't need it.
+	Pause *bool `json:"pause"`
+}
+
+// PauseAfter reports whether to wait for a key after the program exits.
+func (c Command) PauseAfter() bool { return c.Pause == nil || *c.Pause }
 
 // MouseSelectEnabled reports whether mouse selection is on.
 func (t TUI) MouseSelectEnabled() bool { return t.MouseSelect == nil || *t.MouseSelect }
@@ -446,10 +465,10 @@ func load(p Paths, read func(string) ([]byte, error)) (Config, []string, error) 
 
 // restrictedProjectKeys may only be set in the global config, so a cloned
 // repository can't redirect API keys, run commands, turn tools back on,
-// silence update checks or remap keys. A project may add models to a
+// silence update checks, remap keys or add commands that run programs. A project may add models to a
 // configured provider, but not change the provider itself or redefine a
 // model the global config defines.
-var restrictedProjectKeys = []string{"bash.shell", "tools.enabled", "approval.allow_tools", "update_check", "tui.keybindings"}
+var restrictedProjectKeys = []string{"bash.shell", "tools.enabled", "approval.allow_tools", "update_check", "tui.keybindings", "tui.commands"}
 
 func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]string) error {
 	var file Config
@@ -564,6 +583,9 @@ func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]
 		for k, v := range file.TUI.Keybindings {
 			cfg.TUI.Keybindings[k] = v
 		}
+	}
+	if defined("tui", "commands") {
+		cfg.TUI.Commands = file.TUI.Commands
 	}
 	if defined("tui", "mouse_select") {
 		cfg.TUI.MouseSelect = file.TUI.MouseSelect

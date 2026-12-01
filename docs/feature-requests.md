@@ -12,6 +12,7 @@ Ideas for Rho, mostly the TUI and GUI, that are not built yet, with the notes fr
 | 6 | Terminal in the GUI | no | yes | needs dependencies |
 | 7 | Built-in source code for the model | core | core | to discuss |
 | 8 | Shared theme set (UI, syntax highlighting, export) | done | done | done |
+| 9 | Custom commands that run a program (`/diff`) | done | no | done |
 
 ## 1. File restore and a changes view
 
@@ -147,6 +148,19 @@ Possible GUI additions: a list of recent project folders (the folders that have 
 ### Not taken
 
 - **bubbletint** (`github.com/lrstanley/bubbletint/v2`): over 770 schemes from iTerm2-Color-Schemes, with Chroma and Glamour mappings and following the terminal's theme. Its schemes are terminal palettes (the 16 ANSI colors plus foreground and background), so every Rho role would still be derived automatically, and 770 unchecked themes would vary in quality. It could come back later for "match my terminal".
+
+## 9. Custom commands that run a program (TUI)
+
+**Done.** `tui.commands` in the global config adds slash commands that run a program in place of the TUI, as `/shell` does, such as `/diff` for `git diff | bat` or `/log` for `tig`, so Rho needs no diff viewer of its own; `/shell COMMAND` runs a command line once. See [configuration.md](configuration.md#commands) and spec §10.
+
+Decided while discussing it:
+
+- **Pause:** Rho waits for a key after the program exits, since a short `git diff` (its pager quits by itself) or `ls` would otherwise flash and vanish. `"pause": false` turns it off for interactive programs.
+- **Global config only**, for now: a project's commands would run whatever a cloned repository defines. Project commands would need the trust prompt that project extensions get.
+- **The user's shell** runs the line, so it uses that shell's syntax.
+- **Placeholders** as in prompt templates (`$ARGS`, `$1`), with the arguments as typed; without them, the arguments go at the end.
+- **The session sees nothing** of what ran. Attaching a command's output to the next message could come later.
+- **Settings window:** edited in the file, as `tui.keybindings` is, since the forms have no field for a map of commands.
 
 ## Other ideas from the same review
 

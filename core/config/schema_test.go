@@ -35,10 +35,11 @@ func TestEveryKeyHasAField(t *testing.T) {
 		fields []Field
 		nest   bool
 		// skip are keys edited elsewhere: providers and models have their
-		// own forms, and key bindings are not applied yet.
+		// own forms, key bindings are not applied yet, and commands are
+		// edited in the file.
 		skip []string
 	}{
-		{"file", reflect.TypeFor[Config](), FileFields, true, []string{"providers", "tui.keybindings"}},
+		{"file", reflect.TypeFor[Config](), FileFields, true, []string{"providers", "tui.keybindings", "tui.commands"}},
 		{"provider", reflect.TypeFor[Provider](), ProviderFields, false, []string{"models"}},
 		{"model", reflect.TypeFor[Model](), ModelFields, false, nil},
 	}

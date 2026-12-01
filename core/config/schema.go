@@ -46,7 +46,7 @@ var Sections = []string{"General", "Appearance", "Tools", "Compaction", "Extensi
 
 // FileFields are the top-level settings, by section. Providers and their
 // models have their own fields (ProviderFields, ModelFields), and
-// tui.keybindings is edited in the file.
+// tui.keybindings and tui.commands are edited in the file.
 var FileFields = []Field{
 	{Key: "default_model", Label: "Default model", Kind: "choice", Section: "General",
 		Description: "The model for new sessions. Without one, Rho uses the first model of the first provider by name."},

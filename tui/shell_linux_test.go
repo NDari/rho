@@ -61,7 +61,7 @@ func TestShellDeathHelper(t *testing.T) {
 	}
 	t.Setenv("SHELL", fakeShell(t, "echo $$ > "+pidFile+"\nexec sleep 60\n"))
 	m := newEditorModel(t)
-	c, err := m.shellCommand()
+	c, err := m.shellCommand("", false)
 	if err != nil {
 		t.Fatal(err)
 	}

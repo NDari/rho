@@ -32,7 +32,7 @@ var builtinCommands = []commandInfo{
 	{"config", "change and save settings [key value]"},
 	{"extensions", "list extensions and turn them on or off"},
 	{"reload", "restart extensions and reload context files"},
-	{"shell", "open a shell in the working directory (exit to return)"},
+	{"shell", "open a shell in the working directory (exit to return), or run a command [command]"},
 	{"keybindings", "list the key bindings"},
 	{"help", "show keys and commands"},
 	{"quit", "exit Rho"},
@@ -73,6 +73,13 @@ type ExtensionCommand struct {
 
 func (m *Model) commandList() []commandInfo {
 	cmds := append([]commandInfo(nil), builtinCommands...)
+	for n, c := range m.commands {
+		desc := c.Description
+		if desc == "" {
+			desc = "run " + c.Run
+		}
+		cmds = append(cmds, commandInfo{n, desc})
+	}
 	for _, t := range m.app.Templates {
 		cmds = append(cmds, commandInfo{t.Name, t.Description})
 	}
@@ -245,8 +252,13 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		}
 		return m.reload()
 	case "shell":
-		return m.openShell()
+		// A command waits for a key before Rho comes back; an interactive
+		// shell ends when the user exits it.
+		return m.runInTerminal(args, args != "")
 	default:
+		if c, ok := m.commands[name]; ok {
+			return m.runInTerminal(commandLine(c.Run, args), c.PauseAfter())
+		}
 		for _, t := range m.app.Templates {
 			if t.Name == name {
 				return m.sendText(t.Expand(args), false)

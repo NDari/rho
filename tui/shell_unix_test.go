@@ -11,6 +11,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
+
+	"github.com/NDari/rho/core/config"
 )
 
 // fakeShell writes an executable shell script and returns its path.
@@ -60,7 +64,7 @@ func TestShellRuns(t *testing.T) {
 			}
 			t.Setenv("SHELL", shell)
 			m := newEditorModel(t)
-			c, err := m.shellCommand()
+			c, err := m.shellCommand("", false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +94,7 @@ func TestHangUpShell(t *testing.T) {
 	t.Setenv("SHELL", fakeShell(t, "exec sleep 30\n"))
 	m := newEditorModel(t)
 	m.hangUpShell() // no shell running: nothing to do
-	c, err := m.shellCommand()
+	c, err := m.shellCommand("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,4 +116,108 @@ func TestHangUpShell(t *testing.T) {
 		t.Fatal("shell still running after the hangup")
 	}
 	_ = syscall.Kill(c.Process.Pid, syscall.SIGKILL)
+}
+
+func TestShellRunsCommand(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	t.Setenv("SHELL", "/bin/sh")
+	m := newEditorModel(t)
+	c, err := m.shellCommand(commandLine(`printf '%s|%s|%s' "$RHO_SHELL" $1 > $2`, `"a  b" `+out), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "1|a  b|"; string(data) != want {
+		t.Errorf("command wrote %q, want %q", data, want)
+	}
+}
+
+// TestCommandPause checks that a command waits for a key on a terminal
+// before the TUI comes back.
+func TestCommandPause(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	m := newEditorModel(t)
+	ptm, tty, err := pty.Open()
+	if err != nil {
+		t.Skip("no pseudo terminal:", err)
+	}
+	defer func() { _ = ptm.Close(); _ = tty.Close() }()
+	c, err := m.shellCommand("echo done", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetStdin(tty)
+	c.SetStdout(tty)
+	c.SetStderr(tty)
+	done := make(chan error, 1)
+	go func() { done <- c.Run() }()
+
+	// Reads from a pseudo terminal ignore deadlines, so read in the
+	// background and stop waiting after a while.
+	chunks := make(chan string, 16)
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, err := ptm.Read(buf)
+			if n > 0 {
+				chunks <- string(buf[:n])
+			}
+			if err != nil {
+				close(chunks)
+				return
+			}
+		}
+	}()
+	var seen strings.Builder
+	timeout := time.After(5 * time.Second)
+	for !strings.Contains(seen.String(), "Press any key") {
+		select {
+		case c, ok := <-chunks:
+			if !ok {
+				t.Fatalf("terminal closed; output %q", seen.String())
+			}
+			seen.WriteString(c)
+		case <-timeout:
+			t.Fatalf("no prompt for a key; output %q", seen.String())
+		}
+	}
+	if !strings.Contains(seen.String(), "done") {
+		t.Errorf("command output missing: %q", seen.String())
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("returned before a key was pressed: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := ptm.Write([]byte("q")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting after a key was pressed")
+	}
+}
+
+func TestUserCommandInHelp(t *testing.T) {
+	m := newEditorModel(t)
+	m.commands, _ = userCommands(map[string]config.Command{
+		"diff": {Run: "git diff", Description: "show the diff"},
+		"log":  {Run: "tig"},
+	})
+	help := m.helpText()
+	for _, line := range []string{"- /diff: show the diff\n", "- /log: run tig\n"} {
+		if !strings.Contains(help, line) {
+			t.Errorf("help lacks %q", line)
+		}
+	}
 }

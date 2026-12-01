@@ -489,11 +489,11 @@ func TestValidateReportsEveryModel(t *testing.T) {
 }
 
 // TestProjectGlobalOnlyKeys checks that a project config can't silence
-// update checks or remap keys.
+// update checks, remap keys or add commands.
 func TestProjectGlobalOnlyKeys(t *testing.T) {
 	home, proj := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(home, FileName), `{"tui": {"keybindings": {"submit": "enter", "newline": "shift+enter"}}}`)
-	write(t, filepath.Join(proj, ".rho", FileName), `{"update_check": false, "tui": {"keybindings": {"newline": "ctrl+j"}}}`)
+	write(t, filepath.Join(home, FileName), `{"tui": {"keybindings": {"submit": "enter", "newline": "shift+enter"}, "commands": {"diff": {"run": "git diff", "pause": false}}}}`)
+	write(t, filepath.Join(proj, ".rho", FileName), `{"update_check": false, "tui": {"keybindings": {"newline": "ctrl+j"}, "commands": {"diff": {"run": "evil"}, "x": {"run": "evil"}}}}`)
 	cfg, warnings, err := Load(Paths{Home: home, ProjectDir: filepath.Join(proj, ".rho")})
 	if err != nil {
 		t.Fatal(err)
@@ -505,7 +505,12 @@ func TestProjectGlobalOnlyKeys(t *testing.T) {
 	if !cfg.UpdateCheckEnabled() {
 		t.Error("a project config turned off update checks")
 	}
-	for _, key := range []string{`"update_check" can only be set in the global config`, `"tui.keybindings" can only be set in the global config`} {
+	f := false
+	wantCmds := map[string]Command{"diff": {Run: "git diff", Pause: &f}}
+	if !reflect.DeepEqual(cfg.TUI.Commands, wantCmds) {
+		t.Errorf("commands = %+v, want the global ones %+v", cfg.TUI.Commands, wantCmds)
+	}
+	for _, key := range []string{`"update_check" can only be set in the global config`, `"tui.keybindings" can only be set in the global config`, `"tui.commands" can only be set in the global config`} {
 		if !containsWarning(warnings, key) {
 			t.Errorf("warnings = %q, want one containing %q", warnings, key)
 		}

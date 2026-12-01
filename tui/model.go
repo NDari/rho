@@ -20,6 +20,7 @@ import (
 
 	"github.com/NDari/rho/core/agent"
 	"github.com/NDari/rho/core/app"
+	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/events"
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/theme"
@@ -128,6 +129,8 @@ type Model struct {
 	ext          ExtensionCommands
 	// shell is the /shell process while it runs.
 	shell atomic.Pointer[os.Process]
+	// commands are the valid commands of tui.commands, by name.
+	commands map[string]config.Command
 	// uiSeq numbers extension prompts; prompts are those on screen.
 	uiSeq   atomic.Int64
 	prompts map[int64]openPrompt
@@ -170,6 +173,9 @@ func New(a *app.App) *Model {
 	m.input.Focus()
 
 	a.Agent.SetSink(m.events.push)
+	cmds, cw := userCommands(a.Config.TUI.Commands)
+	m.commands = cmds
+	warnings = append(warnings, cw...)
 	for _, w := range append(a.Warnings, warnings...) {
 		m.addItem(&noticeItem{level: "warn", text: w})
 	}

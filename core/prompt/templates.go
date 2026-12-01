@@ -80,13 +80,23 @@ var argRE = regexp.MustCompile(`\$(ARGS|\d+)|\$\{(ARGS|\d+)\}`)
 // whitespace-separated, quotes respected).
 func (t Template) Expand(args string) string {
 	args = strings.TrimSpace(args)
-	pos := SplitArgs(args)
+	out, used := SubstituteArgs(t.Body, args, SplitArgs(args))
+	if !used && args != "" {
+		out = strings.TrimRight(out, "\n") + "\n\n" + args
+	}
+	return out
+}
+
+// SubstituteArgs replaces $ARGS and ${ARGS} in s with all, and $N and
+// ${N} with pos[N-1] (empty when there is none). It reports whether s had
+// any of them.
+func SubstituteArgs(s, all string, pos []string) (string, bool) {
 	used := false
-	out := argRE.ReplaceAllStringFunc(t.Body, func(m string) string {
+	out := argRE.ReplaceAllStringFunc(s, func(m string) string {
 		used = true
 		name := strings.Trim(m, "${}")
 		if name == "ARGS" {
-			return args
+			return all
 		}
 		n, _ := strconv.Atoi(name)
 		if n >= 1 && n <= len(pos) {
@@ -94,10 +104,7 @@ func (t Template) Expand(args string) string {
 		}
 		return ""
 	})
-	if !used && args != "" {
-		out = strings.TrimRight(out, "\n") + "\n\n" + args
-	}
-	return out
+	return out, used
 }
 
 // SplitArgs splits on whitespace, honoring single and double quotes.

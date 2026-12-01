@@ -1,6 +1,6 @@
 # Configuration
 
-Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check` and `tui.keybindings` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
+Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check`, `tui.keybindings` and `tui.commands` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
 
 The files are JSONC: JSON that also allows `//` and `/* */` comments and trailing commas. Keys are case-sensitive, and Rho warns about a key it doesn't know.
 
@@ -65,6 +65,7 @@ Rho asks GitHub for the latest release at most once a day, when the TUI or the G
 		"side_by_side_width": 160,   // show diffs side by side at this terminal width or more
 		"show_thinking":      false, // start with thinking expanded (ctrl+t toggles)
 		"mouse_select":       true,  // drag to select text and copy it, click in the input to move the cursor; false: the terminal's own selection
+		"commands":           {},    // slash commands that run a program; see Commands
 	},
 
 	"compaction": {
@@ -109,6 +110,29 @@ For example, to also offer the search tools in normal sessions:
 	},
 }
 ```
+
+## Commands
+
+`tui.commands` adds slash commands to the TUI that run a program in the terminal, as `/shell` does, and return to Rho when it exits. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
+
+```jsonc
+{
+	"tui": {
+		"commands": {
+			"diff": {"run": "git diff $ARGS | bat", "description": "show the diff"},
+			"grep": {"run": "rg --pretty $1 | less -R"},
+			"log":  {"run": "tig", "pause": false},
+		},
+	},
+}
+```
+
+- `run` is the command line. It runs in your shell (`$SHELL`, or Git Bash on Windows), in the working directory, so it uses your shell's syntax.
+- `$ARGS` is replaced by the arguments as you typed them, and `$1`, `$2`… (or `${1}`…) by each one, quotes included, so `/grep "two words"` searches for the phrase. Without placeholders, the arguments go at the end: `/diff main` runs `git diff main`. The replacing happens before the shell sees the line, so a program that uses `$1` itself (an `awk` script, say) belongs in a script file.
+- Rho waits for a key after the program exits, so you can read its output. Set `"pause": false` for interactive programs that you quit yourself.
+- `description` is shown in completion and `/help`; without one, the command line is.
+- A name that is a built-in command, has spaces or a slash, or a command without `run` gets a warning at start and is ignored. These commands come before prompt templates and extension commands of the same name.
+- `/shell COMMAND` runs a command line once, the same way.
 
 ## Approval
 
