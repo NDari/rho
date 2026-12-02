@@ -68,6 +68,9 @@ export class Store {
   // What went with the last prompt, put back if it gets no reply.
   private sentAttached: CommandOutput[] = [];
   private commandSeq = 0;
+  // Changes when another session file opens; attachments belong to the
+  // session they were run in.
+  private sessionGen = 0;
 
   private nextKey = 1;
   private tools = new Map<string, ToolState>();
@@ -122,13 +125,18 @@ export class Store {
     const t = item.tool;
     this.tools.set(id, t);
     this.runningCommand = true;
+    const gen = this.sessionGen;
     const start = Date.now();
     try {
       const out = await Bridge.RunCommandLine(id, line);
       t.isError = !!out.is_error;
       t.result = out.text;
       t.display = out.display ?? null;
-      if (!out.cancelled) this.attached.push(out);
+      if (gen !== this.sessionGen) {
+        this.notice("info", "The session changed while the command ran; its output is not attached");
+      } else if (!out.cancelled) {
+        this.attached.push(out);
+      }
     } catch (err) {
       t.isError = true;
       t.result = String(err);
@@ -404,6 +412,18 @@ export class Store {
         if (this.state) this.state.model = e.model;
         break;
       case "session_changed":
+        // Another session file (/new, /resume, /fork) drops the output
+        // attached for the next message; rewind and the tree keep it.
+        if (e.path !== this.state?.session_path) {
+          this.sessionGen++;
+          if (this.attached.length > 0) {
+            const n = this.attached.length;
+            this.noticeAfterReload("info", n === 1 ? "Another session: the attached output was dropped" : `Another session: ${n} attached outputs were dropped`);
+          }
+          this.attached = [];
+          this.sentAttached = [];
+          if (this.state) this.state.session_path = e.path;
+        }
         void this.loadTranscript();
         this.sessionsVersion++;
         break;

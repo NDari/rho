@@ -375,6 +375,12 @@
         await loadCommands();
         return;
     }
+    // A template is a message like a typed one: attached output goes with it.
+    const [text, isTemplate] = (await call(Bridge.ExpandTemplate(name, args))) ?? ["", false];
+    if (isTemplate) {
+      await call(store.send(text, false));
+      return;
+    }
     const found = await call(Bridge.RunCommand(name, args, false));
     if (found === false) store.notice("error", `Unknown command /${name} (see /help)`);
   }

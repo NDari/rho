@@ -491,6 +491,18 @@ func (b *Bridge) Commands() []Command {
 	return out
 }
 
+// ExpandTemplate returns the message a prompt template makes of args, and
+// whether such a template exists. The frontend sends it as it sends a
+// typed message, so the output of "! " lines goes with it.
+func (b *Bridge) ExpandTemplate(name, args string) (string, bool) {
+	for _, t := range b.core().Templates {
+		if t.Name == name {
+			return t.Expand(args), true
+		}
+	}
+	return "", false
+}
+
 // RunCommand runs a prompt template or extension command. It reports
 // false when no such command exists.
 func (b *Bridge) RunCommand(ctx context.Context, name, args string, followUp bool) (bool, error) {

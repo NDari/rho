@@ -287,6 +287,7 @@ Smaller:
 11. **The extension crash notice can quote Rho's own log line** ("before_tool_call: connection closed") rather than only the extension's stderr, as docs/extensions.md says.
 12. **Some TUI lines are wider than a 40-column terminal**: the busy input label, the search info line and picker hints.
 13. **The "N characters omitted" count in compaction transcripts is off by one for odd limits** (`shorten` in `core/compact`). Not reachable today: every caller passes 4000.
+14. **A message put back while the input is a `! ` line leaves shell mode** (TUI and GUI). When a prompt gets no reply, queued messages are left at turn end, or a message is rewound, the text goes before what is typed, and a shell line there becomes ordinary text: `why\n\n! make`, which Enter would send to the model as written. Rare (a line is usually run at once); a fix would keep the shell line in the input and put the message elsewhere, or ask.
 
 ## Suggested order
 

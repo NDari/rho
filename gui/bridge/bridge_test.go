@@ -971,3 +971,23 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 		}
 	}
 }
+
+func TestExpandTemplate(t *testing.T) {
+	b, _ := newTestBridge(t)
+	dir := filepath.Join(b.core().Paths.Cwd, ".rho", "prompts")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "review.md"), []byte("Review $1 for bugs."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if text, ok := b.ExpandTemplate("review", "a.go"); !ok || text != "Review a.go for bugs." {
+		t.Errorf("ExpandTemplate = %q, %v", text, ok)
+	}
+	if _, ok := b.ExpandTemplate("nope", ""); ok {
+		t.Error("ExpandTemplate found a template that does not exist")
+	}
+}

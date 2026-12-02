@@ -234,3 +234,26 @@ func TestEscapeForInput(t *testing.T) {
 		}
 	}
 }
+
+// TestAttachmentsBelongToTheSession checks that output attached for the
+// next message is dropped when another session opens, and kept when the
+// same session is shown again (rewind, tree).
+func TestAttachmentsBelongToTheSession(t *testing.T) {
+	m, _ := newTestModel(t)
+	m.attached = []app.CommandOutput{{Line: "ls", Text: "a\nExit code: 0"}}
+	m.sessionChanged(m.sessionPath)
+	if len(m.attached) != 1 {
+		t.Fatalf("same session dropped the attachments")
+	}
+	typeText(m, "/new")
+	m.handleKey(press("enter"))
+	drainEvents(m)
+	if len(m.attached) != 0 || m.sessionPath != m.agent.Session().Path() {
+		t.Errorf("after /new: attached = %+v, sessionPath = %q", m.attached, m.sessionPath)
+	}
+	// A line that finishes after the switch is not attached either.
+	m.finishCommand(commandDoneMsg{out: app.CommandOutput{Line: "ls"}, item: &toolItem{}, session: "old.jsonl"})
+	if len(m.attached) != 0 {
+		t.Errorf("output of a line from another session attached: %+v", m.attached)
+	}
+}

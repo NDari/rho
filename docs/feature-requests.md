@@ -197,18 +197,18 @@ Open: insert at the cursor or replace the input (maybe `"output": "replace"` as 
 
 ## 12. Command output attached to or sent as a message
 
-**To discuss.** Two more output modes:
+**To discuss.** Two more output modes for `:` commands:
 
-- `"output": "attach"`: keep the output and attach it to the next message, shown in the input area as an attachment. For example `/test` runs the tests, then the user types "fix these".
+- `"output": "attach"`: keep the output and attach it to the next message, shown in the input area as an attachment. For example `:test` runs the tests, then the user types "fix these". `! ` lines (item 20) already do this for a typed line, so this can reuse their attachment: the `<command>` block, the limits of the `bash` tool, the list above the input and Ctrl+X.
 - `"output": "send"`: send the output as a message at once.
 
-This is what item 9 left out ("the session sees nothing"), but per command and only when the command asks for it. Open: a size limit and what to do over it (cut, as tool results are, or refuse); whether an attachment is saved in the session as part of the user's message or as its own entry; showing the attachment before it is sent.
+This is what item 9 left out ("the session sees nothing"), but per command and only when the command asks for it. Item 20 settled the size limit (cut as `bash` output is), where the attachment is saved (a text block in the user's message) and showing it before it is sent. Open: a command that needs a terminal has no output to capture, so `attach` fits commands that run without one (item 13), or the output has to be captured while the terminal shows it.
 
 ## 13. Background commands
 
 **To discuss.** A per-command `"mode": "background"` runs the command without taking the terminal. Rho keeps running and shows the output as a notice in the transcript when the command ends (or only on failure).
 
-Examples: a build, `notify-send`, a sync script. It also lets the GUI run commands, since it needs no terminal, and with item 11 a background command can fill the input.
+Examples: a build, `notify-send`, a sync script. It also lets the GUI run commands, since it needs no terminal (today it lists `:` commands as unavailable, item 20), and with item 11 a background command can fill the input.
 
 Open: whether a running background command shows in the status bar; cancelling one; a time limit; whether its output is kept anywhere after the notice.
 

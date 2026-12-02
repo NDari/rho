@@ -36,6 +36,8 @@ type runningCommand struct {
 type commandDoneMsg struct {
 	out  app.CommandOutput
 	item *toolItem
+	// session is the session file open when the line started.
+	session string
 }
 
 // inputText is the input as typed, with "! " in front in shell mode.
@@ -146,12 +148,13 @@ func (m *Model) runShellLine(line string) tea.Cmd {
 	m.addItem(it)
 	ctx, cancel := context.WithCancel(context.Background())
 	m.running = &runningCommand{cancel: cancel, item: it}
+	session := m.sessionPath
 	return func() tea.Msg {
 		defer cancel()
 		out := m.app.RunCommandLine(ctx, line, func(s string) {
 			m.events.push(events.ToolOutput{ID: it.id, Text: s})
 		})
-		return commandDoneMsg{out: out, item: it}
+		return commandDoneMsg{out: out, item: it, session: session}
 	}
 }
 
@@ -176,7 +179,29 @@ func (m *Model) finishCommand(msg commandDoneMsg) {
 		m.setFlash("command stopped; its output is not attached")
 		return
 	}
+	if msg.session != m.sessionPath {
+		m.setFlash("the session changed while the command ran; its output is not attached")
+		return
+	}
 	m.attached = append(m.attached, out)
+}
+
+// sessionChanged drops the output attached for the next message when
+// another session file is opened (/new, /resume, /fork): it was meant for
+// the conversation it was run in. Rewinding or moving in the tree keeps it.
+func (m *Model) sessionChanged(path string) {
+	if path == m.sessionPath {
+		return
+	}
+	m.sessionPath = path
+	switch n := len(m.attached); n {
+	case 0:
+	case 1:
+		m.setFlash("another session: the attached output was dropped")
+	default:
+		m.setFlash(fmt.Sprintf("another session: %d attached outputs were dropped", n))
+	}
+	m.attached, m.sentAttached = nil, nil
 }
 
 // stopCommand cancels the running "! " line, if any.

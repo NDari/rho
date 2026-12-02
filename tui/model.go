@@ -142,6 +142,8 @@ type Model struct {
 	cmdSeq       int
 	attached     []app.CommandOutput
 	sentAttached []app.CommandOutput
+	// sessionPath is the open session file; attachments belong to it.
+	sessionPath string
 	// uiSeq numbers extension prompts; prompts are those on screen.
 	uiSeq   atomic.Int64
 	prompts map[int64]openPrompt
@@ -169,6 +171,7 @@ func New(a *app.App) *Model {
 		uiReqs:   make(chan tea.Msg, 16),
 		prompts:  map[int64]openPrompt{},
 	}
+	m.sessionPath = a.Agent.Session().Path()
 	themes, warnings := theme.Load(a.Paths.Home)
 	m.themes = themes
 	m.systemDark = true
@@ -864,6 +867,7 @@ func (m *Model) handleEvent(e events.Event) {
 	case events.ModelChanged:
 		m.addItem(&noticeItem{level: "info", text: "model: " + ev.Model})
 	case events.SessionChanged:
+		m.sessionChanged(ev.Path)
 		m.loadTranscript()
 	case events.TurnEnd:
 		m.busy = false
