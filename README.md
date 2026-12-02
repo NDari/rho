@@ -14,7 +14,7 @@ Download the file for your platform from the [releases page](https://github.com/
 
 | Platform | File |
 |---|---|
-| Linux (x86-64 or ARM64) | `rho_<version>_linux_<arch>.tar.gz` |
+| Linux (x86-64) | `rho_<version>_linux_amd64.tar.gz` |
 | macOS (Apple silicon) | `rho_<version>_darwin_arm64.tar.gz` |
 | Windows (x86-64) | `rho_<version>_windows_amd64.zip` |
 
@@ -25,7 +25,7 @@ The same release has the desktop app, which some people may want as well:
 | Platform | File | Contains |
 |---|---|---|
 | macOS (Apple silicon) | `Rho_<version>_macos.zip` | `Rho.app` |
-| Linux (x86-64 or ARM64) | `rho-gui_<version>_linux_<arch>.tar.gz` | `rho-gui` and `rho` |
+| Linux (x86-64) | `rho-gui_<version>_linux_amd64.tar.gz` | `rho-gui` and `rho` |
 | Windows (x86-64) | `rho-gui_<version>_windows_amd64.zip` | `rho-gui.exe` and `rho.exe` |
 
 The GUI needs the system webview and uses the `rho` next to it to run extensions; [docs/gui.md](docs/gui.md) covers installing it.

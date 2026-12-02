@@ -21,10 +21,8 @@ cat > "$info" <<JSON
 }
 JSON
 cd "$here/../.."
-for arch in amd64 arm64; do
-  CGO_ENABLED=0 go tool wails3 generate syso -arch "$arch" \
-    -icon build/windows/icon.ico \
-    -manifest build/windows/rho-gui.exe.manifest \
-    -info "$info" \
-    -out "rsrc_windows_$arch.syso"
-done
+CGO_ENABLED=0 go tool wails3 generate syso -arch amd64 \
+  -icon build/windows/icon.ico \
+  -manifest build/windows/rho-gui.exe.manifest \
+  -info "$info" \
+  -out rsrc_windows_amd64.syso

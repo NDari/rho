@@ -421,7 +421,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
 
 - **macOS, Linux:** fully supported.
 - **GUI (`rho-gui`):** loads the system webview at runtime: WebView2 on Windows, WKWebView on macOS, GTK 4.8+ and WebKitGTK 6.0 (2.40+) on Linux. `rho` itself needs none of these.
-- **Release builds:** Linux amd64 and arm64, Windows amd64, macOS arm64 (§19).
+- **Release builds:** Linux amd64, Windows amd64, macOS arm64 (§19).
 - **Windows (beta):** requires Git Bash.
   - Locate Git Bash from standard install locations, then PATH; config override. Never use `C:\Windows\System32\bash.exe` (that's WSL).
   - Process trees killed with Job Objects (`golang.org/x/sys/windows`).
@@ -487,8 +487,8 @@ A desktop frontend built with [Wails](https://wails.io) v3. It is a frontend lik
 ## 19. Releases and updates
 
 ### Release set
-- Every release has `rho` on its own for each platform, for general use: `rho_<version>_linux_amd64.tar.gz`, `rho_<version>_linux_arm64.tar.gz`, `rho_<version>_darwin_arm64.tar.gz` and `rho_<version>_windows_amd64.zip`.
-- Next to them, the GUI downloads, for those who want it: `rho-gui_<version>_linux_amd64.tar.gz`, `rho-gui_<version>_linux_arm64.tar.gz` (both with the desktop entry and icon) and `rho-gui_<version>_windows_amd64.zip` hold `rho-gui` and `rho`; on macOS (Apple silicon only) `Rho_<version>_macos.zip` holds `Rho.app` with both programs. The macOS archive `Rho.app` is built from goes only to the job that builds it and is not published.
+- Every release has `rho` on its own for each platform, for general use: `rho_<version>_linux_amd64.tar.gz`, `rho_<version>_darwin_arm64.tar.gz` and `rho_<version>_windows_amd64.zip`.
+- Next to them, the GUI downloads, for those who want it: `rho-gui_<version>_linux_amd64.tar.gz` (with the desktop entry and icon) and `rho-gui_<version>_windows_amd64.zip` hold `rho-gui` and `rho`; on macOS (Apple silicon only) `Rho_<version>_macos.zip` holds `Rho.app` with both programs. The macOS archive `Rho.app` is built from goes only to the job that builds it and is not published.
 - Both programs always have the same version.
 - Every archive carries `LICENSE` and `THIRD_PARTY_LICENSES.txt` (the licences of the Go modules and npm packages compiled in; see docs/releasing.md), and each has an SPDX SBOM next to it (`<archive>.sbom.json`).
 - `checksums.txt` covers every published file. goreleaser creates the release as a draft; the `macos-app` job adds `Rho.app` and its checksum, then publishes it, so a published release is always complete.

@@ -97,7 +97,7 @@ tasks:
       - cd frontend && npm run check
       - go vet -tags purego ./...
       - CGO_ENABLED=1 go test -race ./bridge/...
-      - for: [linux/amd64, linux/arm64, darwin/arm64, windows/amd64]
+      - for: [linux/amd64, darwin/arm64, windows/amd64]
         cmd: GOOS={{splitList "/" .ITEM | first}} GOARCH={{splitList "/" .ITEM | last}} go build -tags purego,production -o /dev/null .
       - golangci-lint run --build-tags purego
 

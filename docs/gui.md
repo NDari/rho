@@ -40,11 +40,11 @@ Each [release](https://github.com/NDari/rho/releases/latest) has the GUI downloa
 | Platform | File |
 |---|---|
 | macOS (Apple silicon) | `Rho_<version>_macos.zip` |
-| Linux (x86-64 or ARM64) | `rho-gui_<version>_linux_<arch>.tar.gz` |
+| Linux (x86-64) | `rho-gui_<version>_linux_amd64.tar.gz` |
 | Windows (x86-64) | `rho-gui_<version>_windows_amd64.zip` |
 
 - **macOS:** unzip the file and move `Rho.app` to Applications. Unless the release is signed and notarized, macOS blocks the first start; allow it under System Settings, Privacy & Security, or remove the quarantine flag with `xattr -dr com.apple.quarantine /Applications/Rho.app`. For the terminal, install `rho_<version>_darwin_arm64.tar.gz` as well; the `rho` inside `Rho.app` is for the GUI and is updated with it.
-- **Linux:** unpack the archive and put `rho-gui` and `rho` together in a folder on your `PATH`, for example `~/.local/bin`. That `rho` is the same as the one in `rho_<version>_linux_<arch>.tar.gz`, so it also gives you the TUI. For an entry in the application menu with the Rho icon, install the files from the archive's `linux/` folder:
+- **Linux:** unpack the archive and put `rho-gui` and `rho` together in a folder on your `PATH`, for example `~/.local/bin`. That `rho` is the same as the one in `rho_<version>_linux_amd64.tar.gz`, so it also gives you the TUI. For an entry in the application menu with the Rho icon, install the files from the archive's `linux/` folder:
 
   ```sh
   mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps

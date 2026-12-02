@@ -10,7 +10,7 @@ before:
     # Icon, manifest and version information for rho-gui on Windows.
     - sh gui/build/windows/syso.sh {{ .Major }}.{{ .Minor }}.{{ .Patch }}
 
-# Release platforms: Linux (amd64, arm64), Windows (amd64) and macOS
+# Release platforms: Linux (amd64), Windows (amd64) and macOS
 # (Apple silicon). Each release has rho-only archives for every platform,
 # and GUI archives that hold rho-gui and rho. The macOS builds have their
 # own ids because the macOS GUI goes into Rho.app instead of an archive.
@@ -21,10 +21,7 @@ builds:
     env:
       - CGO_ENABLED=0
     goos: [linux, windows]
-    goarch: [amd64, arm64]
-    ignore:
-      - goos: windows
-        goarch: arm64
+    goarch: [amd64]
     flags:
       - -trimpath
     ldflags:
@@ -47,10 +44,7 @@ builds:
     env:
       - CGO_ENABLED=0
     goos: [linux, windows]
-    goarch: [amd64, arm64]
-    ignore:
-      - goos: windows
-        goarch: arm64
+    goarch: [amd64]
     tags: [purego, production]
     flags:
       - -trimpath
