@@ -5,8 +5,6 @@ import (
 	"syscall"
 )
 
-const fallbackShell = "/bin/sh"
-
 // setDeathSignal hangs up the shell when Rho dies without cleaning up
 // (SIGKILL, a crash), which would otherwise leave it reading the terminal
 // alongside the shell Rho was started from.

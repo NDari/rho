@@ -146,8 +146,8 @@ type Agent struct {
 	busy      bool
 	cancel    context.CancelCauseFunc
 	done      chan struct{}
-	steering  []string
-	followUps []string
+	steering  []Queued
+	followUps []Queued
 	cost      float64
 	cache     provider.CacheStats
 	lastErr   error
@@ -476,13 +476,17 @@ func (a *Agent) CancelBy(by string) {
 }
 
 // Steer queues a message that interrupts the agent after the current tool.
-func (a *Agent) Steer(text string) error {
+func (a *Agent) Steer(text string) error { return a.SteerWith(text, nil) }
+
+// SteerWith is Steer with blocks attached after the text (command output,
+// for example). The text may be empty when something is attached.
+func (a *Agent) SteerWith(text string, attach []provider.Block) error {
 	a.mu.Lock()
 	if !a.busy || a.idleRun {
 		a.mu.Unlock()
 		return errors.New("the agent is idle")
 	}
-	a.steering = append(a.steering, text)
+	a.steering = append(a.steering, Queued{Text: text, Attach: attach})
 	if a.cancelApproval != nil {
 		// The message answers the open approval prompt.
 		a.cancelApproval(errSteered)
@@ -493,13 +497,16 @@ func (a *Agent) Steer(text string) error {
 }
 
 // FollowUp queues a message delivered when the agent finishes.
-func (a *Agent) FollowUp(text string) error {
+func (a *Agent) FollowUp(text string) error { return a.FollowUpWith(text, nil) }
+
+// FollowUpWith is FollowUp with blocks attached after the text.
+func (a *Agent) FollowUpWith(text string, attach []provider.Block) error {
 	a.mu.Lock()
 	if !a.busy || a.idleRun {
 		a.mu.Unlock()
 		return errors.New("the agent is idle")
 	}
-	a.followUps = append(a.followUps, text)
+	a.followUps = append(a.followUps, Queued{Text: text, Attach: attach})
 	a.mu.Unlock()
 	a.emitQueue()
 	return nil
@@ -507,23 +514,60 @@ func (a *Agent) FollowUp(text string) error {
 
 // TakeQueue removes and returns all queued messages (e.g. to put them back
 // in the editor after a cancel).
+// What is attached to them is dropped; TakeQueued keeps it.
 func (a *Agent) TakeQueue() []string {
+	var out []string
+	for _, q := range a.TakeQueued() {
+		if q.Text != "" {
+			out = append(out, q.Text)
+		}
+	}
+	return out
+}
+
+// TakeQueued removes and returns all queued messages with their
+// attachments, steering messages first.
+func (a *Agent) TakeQueued() []Queued {
 	a.mu.Lock()
-	out := append(append([]string(nil), a.steering...), a.followUps...)
+	out := append(append([]Queued(nil), a.steering...), a.followUps...)
 	a.steering, a.followUps = nil, nil
 	a.mu.Unlock()
 	a.emitQueue()
 	return out
 }
 
+// Queued is a steering or follow-up message waiting to be sent.
+type Queued struct {
+	Text string
+	// Attach is sent after the text, in the same user message.
+	Attach []provider.Block
+}
+
+// label is how the queue event shows a queued message.
+func (q Queued) label() string {
+	switch {
+	case len(q.Attach) == 0:
+		return q.Text
+	case q.Text == "":
+		return fmt.Sprintf("(%d attached)", len(q.Attach))
+	}
+	return fmt.Sprintf("%s (+%d attached)", q.Text, len(q.Attach))
+}
+
 func (a *Agent) emitQueue() {
 	a.mu.Lock()
-	q := events.Queue{Steering: append([]string{}, a.steering...), FollowUps: append([]string{}, a.followUps...)}
+	q := events.Queue{Steering: []string{}, FollowUps: []string{}}
+	for _, s := range a.steering {
+		q.Steering = append(q.Steering, s.label())
+	}
+	for _, f := range a.followUps {
+		q.FollowUps = append(q.FollowUps, f.label())
+	}
 	a.mu.Unlock()
 	a.emit(q)
 }
 
-func (a *Agent) popSteering() []string {
+func (a *Agent) popSteering() []Queued {
 	a.mu.Lock()
 	out := a.steering
 	a.steering = nil
@@ -540,7 +584,7 @@ func (a *Agent) hasSteering() bool {
 	return len(a.steering) > 0
 }
 
-func (a *Agent) popFollowUps() []string {
+func (a *Agent) popFollowUps() []Queued {
 	a.mu.Lock()
 	out := a.followUps
 	a.followUps = nil
@@ -786,10 +830,24 @@ func (a *Agent) loop(ctx context.Context) error {
 	}
 }
 
-// appendUserTexts saves queued messages as one user message. sent is
-// false when an extension blocked it.
-func (a *Agent) appendUserTexts(ctx context.Context, texts []string) (sent bool, err error) {
-	m, ok := a.filterUser(ctx, provider.UserText(strings.Join(texts, "\n\n")))
+// appendUserTexts saves queued messages as one user message: the texts,
+// then everything attached to them. sent is false when an extension
+// blocked it.
+func (a *Agent) appendUserTexts(ctx context.Context, queued []Queued) (sent bool, err error) {
+	var texts []string
+	var attach []provider.Block
+	for _, q := range queued {
+		if q.Text != "" {
+			texts = append(texts, q.Text)
+		}
+		attach = append(attach, q.Attach...)
+	}
+	msg := provider.Message{Role: provider.RoleUser}
+	if len(texts) > 0 || len(attach) == 0 {
+		msg = provider.UserText(strings.Join(texts, "\n\n"))
+	}
+	msg.Content = append(msg.Content, attach...)
+	m, ok := a.filterUser(ctx, msg)
 	if !ok {
 		return false, nil
 	}

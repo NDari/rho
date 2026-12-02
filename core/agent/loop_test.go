@@ -544,3 +544,88 @@ func TestToolDisplaySaved(t *testing.T) {
 		t.Errorf("display saved for a result without one: %s", displays["q"])
 	}
 }
+
+// TestQueuedAttachments checks that what is attached to queued messages
+// is sent after their joined text, in one user message, that the queue
+// event counts it, and that TakeQueued returns it.
+func TestQueuedAttachments(t *testing.T) {
+	att := func(s string) []provider.Block { return []provider.Block{provider.Text(s)} }
+	var (
+		a   *Agent
+		rec *recorder
+	)
+	fp := fake.New("fake",
+		fake.Step{Text: "first", Check: func(provider.Request) {
+			if err := a.SteerWith("look", att("<one>")); err != nil {
+				t.Errorf("steer: %v", err)
+			}
+			if err := a.SteerWith("", att("<two>")); err != nil {
+				t.Errorf("steer: %v", err)
+			}
+		}},
+		fake.Step{Text: "second", Check: func(r provider.Request) {
+			last := r.Messages[len(r.Messages)-1]
+			var got []string
+			for _, b := range last.Content {
+				got = append(got, b.Text)
+			}
+			if want := []string{"look", "<one>", "<two>"}; !slices.Equal(got, want) {
+				t.Errorf("sent %q, want %q", got, want)
+			}
+		}},
+	)
+	a, rec, _ = newTestAgent(t, fp)
+	if err := a.Run(context.Background(), provider.UserText("q")); err != nil {
+		t.Fatal(err)
+	}
+	var labels []string
+	rec.mu.Lock()
+	for _, e := range rec.events {
+		if q, ok := e.(events.Queue); ok && len(q.Steering) > 0 {
+			labels = q.Steering
+		}
+	}
+	rec.mu.Unlock()
+	if want := []string{"look (+1 attached)", "(1 attached)"}; !slices.Equal(labels, want) {
+		t.Errorf("queue labels = %q, want %q", labels, want)
+	}
+
+	// Attachments alone make a message without a text block.
+	fp2 := fake.New("fake",
+		fake.Step{Text: "first", Check: func(provider.Request) {
+			if err := a.FollowUpWith("", att("<only>")); err != nil {
+				t.Errorf("follow-up: %v", err)
+			}
+		}},
+		fake.Step{Text: "second", Check: func(r provider.Request) {
+			last := r.Messages[len(r.Messages)-1]
+			if len(last.Content) != 1 || last.Content[0].Text != "<only>" {
+				t.Errorf("sent %+v", last.Content)
+			}
+		}},
+	)
+	a, _, _ = newTestAgent(t, fp2)
+	if err := a.Run(context.Background(), provider.UserText("q")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTakeQueued(t *testing.T) {
+	var a *Agent
+	var got []Queued
+	fp := fake.New("fake", fake.Step{Text: "answer", Check: func(provider.Request) {
+		_ = a.SteerWith("s", []provider.Block{provider.Text("<x>")})
+		_ = a.FollowUp("f")
+		got = a.TakeQueued()
+	}})
+	a, _, _ = newTestAgent(t, fp)
+	if err := a.Run(context.Background(), provider.UserText("q")); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Text != "s" || len(got[0].Attach) != 1 || got[1].Text != "f" {
+		t.Errorf("TakeQueued = %+v", got)
+	}
+	if left := a.TakeQueue(); len(left) != 0 {
+		t.Errorf("queue not emptied: %q", left)
+	}
+}

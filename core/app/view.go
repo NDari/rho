@@ -35,6 +35,8 @@ type TranscriptItem struct {
 	Text string `json:"text,omitempty"`
 	// Attached lists the @file references attached to a user message.
 	Attached []string `json:"attached,omitempty"`
+	// Commands lists the commands run with "! " attached to a user message.
+	Commands []CommandOutput `json:"commands,omitempty"`
 	// Thinking is the assistant's reasoning text.
 	Thinking string `json:"thinking,omitempty"`
 	// Cancelled reports an assistant message cut short by the user.
@@ -86,8 +88,8 @@ func SessionTranscript(sess *session.Session) Transcript {
 		case msg.Meta.Synthetic == session.SyntheticAsideNote:
 			t.Items = append(t.Items, TranscriptItem{Kind: ItemNote, Text: msg.TextContent()})
 		case msg.Role == provider.RoleUser:
-			text, attached := UserMessageText(msg)
-			t.Items = append(t.Items, TranscriptItem{Kind: ItemUser, Text: text, Attached: attached})
+			p := UserMessageParts(msg)
+			t.Items = append(t.Items, TranscriptItem{Kind: ItemUser, Text: p.Text, Attached: p.Files, Commands: p.Commands})
 		case msg.Role == provider.RoleAssistant:
 			it := TranscriptItem{Kind: ItemAssistant, Text: msg.TextContent(), Cancelled: msg.Meta.StopReason == provider.StopCancelled}
 			for _, b := range msg.Content {
@@ -132,25 +134,50 @@ func SessionTranscript(sess *session.Session) Transcript {
 // UserMessageText splits a user message into its text and the paths of
 // attached @file references.
 func UserMessageText(msg provider.Message) (text string, attached []string) {
+	p := UserMessageParts(msg)
+	return p.Text, p.Files
+}
+
+// UserParts is a user message split into what the user typed and what
+// was attached to it.
+type UserParts struct {
+	Text string
+	// Files are the paths of attached @file references.
+	Files []string
+	// Commands are the commands run with "! " and attached.
+	Commands []CommandOutput
+}
+
+// UserMessageParts splits a user message into its text and attachments.
+func UserMessageParts(msg provider.Message) UserParts {
+	var p UserParts
 	for i, b := range msg.Content {
 		if b.Type != provider.BlockText {
 			continue
 		}
+		if c, ok := parseCommandBlock(b.Text); ok {
+			p.Commands = append(p.Commands, c)
+			continue
+		}
 		if i == 0 {
-			text = b.Text
+			p.Text = b.Text
 			continue
 		}
 		if strings.HasPrefix(b.Text, "<file path=") {
 			if j := strings.Index(b.Text, "\""); j >= 0 {
 				if k := strings.Index(b.Text[j+1:], "\""); k >= 0 {
-					attached = append(attached, b.Text[j+1:j+1+k])
+					p.Files = append(p.Files, b.Text[j+1:j+1+k])
 				}
 			}
 			continue
 		}
-		text += "\n" + b.Text
+		if p.Text == "" {
+			p.Text = b.Text
+		} else {
+			p.Text += "\n" + b.Text
+		}
 	}
-	return text, attached
+	return p
 }
 
 // ResultText is the text content of a tool result block.

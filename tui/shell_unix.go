@@ -4,22 +4,17 @@ package tui
 
 import (
 	"os"
-	"strings"
 	"syscall"
+
+	"github.com/NDari/rho/core/tools"
 )
 
 // shellArgs are the arguments of the /shell shell. With a terminal on
 // stdin, shells are interactive without arguments.
 var shellArgs []string
 
-// shellPath returns the /shell shell: $SHELL, then the platform default.
-// The override (bash.shell) is for the bash tool, so it is not used here.
-func shellPath(string) (string, error) {
-	if s := strings.TrimSpace(os.Getenv("SHELL")); s != "" {
-		return s, nil
-	}
-	return fallbackShell, nil
-}
+// shellPath returns the /shell shell (tools.UserShell).
+func shellPath(override string) (string, error) { return tools.UserShell(override) }
 
 // hangUp sends SIGHUP, as a closed terminal would. Shells pass it on to
 // their jobs.

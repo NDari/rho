@@ -76,7 +76,27 @@ func (Bash) Execute(ctx context.Context, env *Env, raw json.RawMessage, progress
 	if err != nil {
 		return errorResult("%v", err)
 	}
+	return RunCommand(ctx, Command{Shell: shell, Dir: env.Cwd, Line: a.Command, Timeout: timeout}, progress)
+}
 
+// Command is a command line to run with RunCommand.
+type Command struct {
+	// Shell runs the line with -c.
+	Shell string
+	Dir   string
+	Line  string
+	// Timeout is in seconds.
+	Timeout int
+	// Env is added to Rho's environment.
+	Env []string
+}
+
+// RunCommand runs a command line as the bash tool does: without stdin,
+// with combined output streamed to progress, cut to the last BashMaxLines
+// lines or BashMaxBytes for the result, and its whole process tree killed
+// on cancel or timeout.
+func RunCommand(ctx context.Context, c Command, progress func(string)) Result {
+	shell, timeout := c.Shell, c.Timeout
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
 
@@ -86,9 +106,9 @@ func (Bash) Execute(ctx context.Context, env *Env, raw json.RawMessage, progress
 	}
 	defer out.close()
 
-	cmd := exec.Command(shell, "-c", a.Command)
-	cmd.Dir = env.Cwd
-	cmd.Env = append(os.Environ(), "PAGER=cat", "GIT_PAGER=cat")
+	cmd := exec.Command(shell, "-c", c.Line)
+	cmd.Dir = c.Dir
+	cmd.Env = append(append(os.Environ(), "PAGER=cat", "GIT_PAGER=cat"), c.Env...)
 	cmd.Stdout = out
 	cmd.Stderr = out
 	cmd.WaitDelay = 2 * time.Second // don't hang on pipes held by background children

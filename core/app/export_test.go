@@ -27,6 +27,7 @@ func TestExportHTML(t *testing.T) {
 		}
 	}
 	add(provider.UserText("Fix **the bug** <script>alert(1)</script>"), nil)
+	add(AttachCommands(provider.UserText(""), []CommandOutput{{Line: "go vet <x>", ExitCode: 1, Text: "bad <b>\nExit code: 1"}}), nil)
 	add(provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{
 		{Type: provider.BlockThinking, Text: "look at main.go"},
 		provider.Text("Done. See `main.go`:\n\n| a | b |\n|---|---|\n| 1 | 2 |"),
@@ -52,6 +53,7 @@ func TestExportHTML(t *testing.T) {
 		`<span class="del">-old()</span>`,
 		`<span class="add">&#43;new()</span>`,
 		"look at main.go",
+		`<details class="item tool error"><summary><span class="name">!</span> go vet &lt;x&gt;</summary><div><pre>bad &lt;b&gt;`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)

@@ -44,7 +44,12 @@ pre.chroma { background: var(--code-bg); }
 </header>
 {{range .Items}}
 {{- if eq .Kind "user"}}
+{{- range .Commands}}
+<details class="item tool{{if .IsError}} error{{end}}"><summary><span class="name">!</span> {{.Line}}</summary><div><pre>{{result .Text}}</pre></div></details>
+{{- end}}
+{{- if or .Text .Attached}}
 <section class="item user"><div class="role">User</div><div class="markdown">{{md .Text}}</div>{{with .Attached}}<div class="attached">Attached: {{range $i, $p := .}}{{if $i}}, {{end}}{{$p}}{{end}}</div>{{end}}</section>
+{{- end}}
 {{- else if eq .Kind "assistant"}}
 <section class="item assistant">
 {{- with .Thinking}}<details class="thinking"><summary>Thinking</summary><div class="markdown">{{md .}}</div></details>{{end}}
