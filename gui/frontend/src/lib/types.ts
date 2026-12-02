@@ -62,6 +62,8 @@ export type CoreEvent =
 export interface ToolState {
   id: string;
   name: string;
+  /** A "! " line the user ran (name is "bash"). */
+  user?: boolean;
   args: unknown;
   running: boolean;
   output: string;

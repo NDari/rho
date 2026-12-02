@@ -88,6 +88,10 @@ type Bridge struct {
 
 	upd updates
 
+	// cmdCancel stops the "! " line that is running, if any.
+	cmdMu     sync.Mutex
+	cmdCancel context.CancelFunc
+
 	stop chan struct{}
 	done chan struct{}
 }
@@ -176,6 +180,7 @@ func (b *Bridge) ServiceShutdown() error {
 func (b *Bridge) close() {
 	b.switching.Lock()
 	defer b.switching.Unlock()
+	b.StopCommand()
 	if a := b.cur.Swap(nil); a != nil {
 		shutdown(a)
 	}
@@ -267,6 +272,7 @@ func (b *Bridge) Open(dir string) error {
 	}
 	if old != nil {
 		b.dismissAsks()
+		b.StopCommand()
 		shutdown(old)
 	}
 	b.use(a)
@@ -381,6 +387,83 @@ func (b *Bridge) Send(text string, followUp bool) error {
 
 // TakeQueue returns and clears messages still queued when a turn ended.
 func (b *Bridge) TakeQueue() []string { return b.core().Agent.TakeQueue() }
+
+// SendWith is Send with the output of "! " lines attached to the message.
+func (b *Bridge) SendWith(text string, followUp bool, commands []app.CommandOutput) error {
+	a := b.core()
+	if a.Agent.Busy() {
+		if followUp {
+			return a.Agent.FollowUpWith(text, app.CommandBlocks(commands))
+		}
+		return a.Agent.SteerWith(text, app.CommandBlocks(commands))
+	}
+	return a.Agent.Prompt(app.AttachCommands(a.BuildUserMessage(text), commands))
+}
+
+// QueuedMessage is a message still queued when a turn ended, with the
+// output of "! " lines attached to it.
+type QueuedMessage struct {
+	Text     string              `json:"text"`
+	Commands []app.CommandOutput `json:"commands"`
+}
+
+// TakeQueued is TakeQueue with what is attached to the messages.
+func (b *Bridge) TakeQueued() []QueuedMessage {
+	out := []QueuedMessage{}
+	for _, q := range b.core().Agent.TakeQueued() {
+		p := app.UserMessageParts(provider.Message{Role: provider.RoleUser, Content: q.Attach})
+		out = append(out, QueuedMessage{Text: q.Text, Commands: p.Commands})
+	}
+	return out
+}
+
+// RunCommandLine runs a line the user typed after "! " in their shell
+// (app.RunCommandLine). Its output streams as tool_output events with the
+// given id, for the card the frontend shows. One line runs at a time.
+func (b *Bridge) RunCommandLine(id, line string) (app.CommandOutput, error) {
+	a := b.core()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	b.cmdMu.Lock()
+	if b.cmdCancel != nil {
+		b.cmdMu.Unlock()
+		return app.CommandOutput{}, errors.New("a command is running")
+	}
+	b.cmdCancel = cancel
+	b.cmdMu.Unlock()
+	defer func() {
+		b.cmdMu.Lock()
+		b.cmdCancel = nil
+		b.cmdMu.Unlock()
+	}()
+	out := a.RunCommandLine(ctx, line, func(s string) { b.push(events.ToolOutput{ID: id, Text: s}) })
+	b.flush() // the output before the result
+	return out, nil
+}
+
+// StopCommand stops the running "! " line, if any.
+func (b *Bridge) StopCommand() {
+	b.cmdMu.Lock()
+	defer b.cmdMu.Unlock()
+	if b.cmdCancel != nil {
+		b.cmdCancel()
+	}
+}
+
+// UserCommands lists the commands of tui.commands. They run in a terminal,
+// which the GUI does not have, so it lists them without running them.
+func (b *Bridge) UserCommands() []Command {
+	out := []Command{}
+	for name, c := range b.core().Config.TUI.Commands {
+		desc := c.Description
+		if desc == "" {
+			desc = "run " + c.Run
+		}
+		out = append(out, Command{Name: name, Description: desc, Source: "tui.commands"})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
 
 // Cancel stops the running turn.
 func (b *Bridge) Cancel() { b.core().Agent.Cancel() }

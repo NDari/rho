@@ -70,6 +70,8 @@ The window works like the TUI:
 - Type `/` for commands: `/model`, `/new`, `/open`, `/resume`, `/rewind`, `/fork`, `/tree`, `/aside`, `/back`, `/compact`, `/context`, `/label`, `/copy`, `/export`, `/theme`, `/config`, `/extensions`, `/reload`, `/help` and `/quit`, plus prompt templates and extension commands. **Tab** completes a command.
 - The sidebar lists this project's sessions, newest first; click one to resume it. **New session** is at the top and **Settings** at the bottom. The arrow next to New session hides the sidebar.
 - `@path` attaches a file, as in the TUI; typing `@` completes file names. **Esc** hides a completion.
+- `!` and a space at the start of the message box runs the line in your shell, as in the TUI: the box turns the warning color, **Enter** runs the line, its output shows in a card and goes to the model with your next message (shown above the box until then; **Ctrl+X** or the × removes it). **Esc** stops a running line or leaves the mode. See [Shell lines](configuration.md#shell-lines).
+- `:name` commands (`tui.commands`) run in a terminal, which the GUI does not have: typing `:` lists them, but they run only in the TUI. Start a message with `::` to send one that begins with a colon.
 - **Ctrl+F** finds text in the conversation (**Enter** and **Shift+Enter** move between matches). Collapsed tool output is not searched; **Ctrl+O** expands it.
 - Click a tool card's header to expand or collapse it. **Ctrl+O** expands all of them, **Ctrl+T** shows the model's thinking.
 - Code and tool output use a bundled font, JetBrains Mono NL, with Nerd Font icons, so nothing needs installing. Its licences are in the `fonts` folder of the download (in `Rho.app`, `Contents/Resources/fonts`).

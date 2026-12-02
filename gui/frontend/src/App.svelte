@@ -62,6 +62,8 @@
   ];
 
   let extraCommands: Command[] = $state([]);
+  // The commands of tui.commands (:name), listed but run only in the TUI.
+  let userCommands: Command[] = $state([]);
   const commands = $derived(
     [...builtin, ...extraCommands.map((c) => ({ name: c.name, description: c.description }))].sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -247,14 +249,25 @@
     return true;
   }
 
-  async function submit(text: string, followUp: boolean) {
+  async function submit(text: string, followUp: boolean, literal: boolean) {
     follow = true;
     if (text.startsWith("/") && !text.startsWith("//")) {
       await runCommand(text);
       return;
     }
     if (text.startsWith("//")) text = text.slice(1);
-    await call(Bridge.Send(text, followUp));
+    if (!literal && /^:\p{L}/u.test(text)) {
+      const name = text.slice(1).split(/\s/, 1)[0];
+      store.notice(
+        "error",
+        userCommands.some((c) => c.name === name)
+          ? `:${name} runs in a terminal, which the GUI does not have; use it in the TUI (start with :: to send a message that begins with a colon)`
+          : `No command :${name} in tui.commands (start with :: to send a message that begins with a colon)`,
+      );
+      return;
+    }
+    if (text.startsWith("::")) text = text.slice(1);
+    await call(store.send(text, followUp));
   }
 
   async function runCommand(line: string) {
@@ -436,12 +449,18 @@
 - Ctrl+O: expand all tool output and diffs · Ctrl+T: show thinking · Ctrl+F: find in the conversation
 - ↑/↓ on the first/last line: prompt history · Tab: accept a completion · Esc: hide completions
 - @path attaches a file · start a message with // to send a literal slash
+- \`! \` (with a space) at the start: run the line in your shell; its output goes to the model with your next message. Esc stops it or leaves the mode, Ctrl+X removes the last output
+- \`:name\` runs one of your commands (tui.commands) in the TUI; the GUI has no terminal for them. Start with :: to send a message that begins with a colon
 - Click a tool card's header to expand or collapse it
 
 **Commands**
 
 `;
     for (const c of commands) s += `- /${c.name}: ${c.description}\n`;
+    if (userCommands.length > 0) {
+      s += "\n**Your commands** (tui.commands, run in the TUI)\n\n";
+      for (const c of userCommands) s += `- :${c.name}: ${c.description}\n`;
+    }
     return s;
   }
 
@@ -674,6 +693,7 @@
 
   async function loadCommands() {
     extraCommands = (await call(Bridge.Commands())) ?? [];
+    userCommands = (await call(Bridge.UserCommands())) ?? [];
   }
 
   function globalKey(e: KeyboardEvent) {
@@ -823,9 +843,15 @@
     busy={store.busy}
     aside={!!store.state?.aside}
     {commands}
+    {userCommands}
+    attached={store.attached}
+    running={store.runningCommand}
     files={(p) => Bridge.Files(p)}
     onsubmit={submit}
     oncancel={() => void Bridge.Cancel()}
+    onshell={(line) => ((follow = true), void store.runCommandLine(line))}
+    onstop={() => void Bridge.StopCommand()}
+    ondetach={(i) => store.attached.splice(i, 1)}
   />
   <StatusBar
     model={store.state?.model ?? ""}

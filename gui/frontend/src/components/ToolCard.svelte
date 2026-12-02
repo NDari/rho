@@ -68,7 +68,7 @@
     <span class="icon" class:running={tool.running}>
       {#if tool.running}●{:else if tool.isError}✗{:else}✓{/if}
     </span>
-    <span class="name">{tool.name}</span>
+    {#if tool.user}<span class="name user" title="A command you ran">!</span>{:else}<span class="name">{tool.name}</span>{/if}
     <span class="summary">{summary}</span>
     <span class="right">
       {stat}{stat && tool.durationMs ? " · " : ""}{tool.durationMs ? duration(tool.durationMs) : ""}
@@ -137,6 +137,9 @@
   }
   .error .icon {
     color: var(--err);
+  }
+  .name.user {
+    color: var(--warn);
   }
   .name {
     font-weight: 600;

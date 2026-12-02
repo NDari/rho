@@ -2,6 +2,7 @@
 
 import { Bridge } from "../../bindings/github.com/NDari/rho/gui/bridge";
 import type { State } from "../../bindings/github.com/NDari/rho/gui/bridge";
+import type { CommandOutput } from "../../bindings/github.com/NDari/rho/core/app/models";
 import { elapsed } from "./format";
 import type { CacheStats, CoreEvent, Item, Message, NewItem, ToolState } from "./types";
 
@@ -14,14 +15,24 @@ function resultText(content?: { type: string; text?: string }[]): string {
     .join("");
 }
 
-/** Splits a user message into its text and attached @file paths. */
+/** Splits a user message into its text and what was attached to it:
+ * @file paths, and "! " lines (shown as "! line"). */
 function userText(msg: Message): { text: string; attached: string[] } {
   let text = "";
   const attached: string[] = [];
   (msg.content ?? []).forEach((b, i) => {
     if (b.type !== "text") return;
     const t = b.text ?? "";
-    if (i === 0) {
+    const cmd = /^<command line=("(?:[^"\\]|\\.)*") exit="-?\d+">/.exec(t);
+    if (cmd) {
+      let line = cmd[1].slice(1, -1);
+      try {
+        line = JSON.parse(cmd[1]);
+      } catch {
+        // Go quoting that JSON does not read; show it as written.
+      }
+      attached.push("! " + line.replace(/\s+/g, " "));
+    } else if (i === 0) {
       text = t;
     } else if (t.startsWith("<file path=")) {
       const m = /^<file path="([^"]*)"/.exec(t);
@@ -50,6 +61,13 @@ export class Store {
   sessionsVersion = $state(0);
   /** Text to put back into the composer (rewind, leftover queue). */
   draft: string | null = $state(null);
+  /** Output of "! " lines, sent with the next message. */
+  attached: CommandOutput[] = $state([]);
+  /** The "! " line that is running, if any. */
+  runningCommand = $state(false);
+  // What went with the last prompt, put back if it gets no reply.
+  private sentAttached: CommandOutput[] = [];
+  private commandSeq = 0;
 
   private nextKey = 1;
   private tools = new Map<string, ToolState>();
@@ -66,6 +84,59 @@ export class Store {
 
   notice(level: string, text: string) {
     this.add({ kind: "notice", level, text });
+  }
+
+  /** Sends a message with the output of "! " lines attached. */
+  async send(text: string, followUp: boolean) {
+    const attached = this.attached;
+    const prompt = !this.busy;
+    await Bridge.SendWith(text, followUp, attached);
+    this.attached = [];
+    if (prompt) this.sentAttached = attached;
+  }
+
+  /** Runs a "! " line in the user's shell, with its output in a card, and
+   * attaches the output to the next message unless it was stopped. */
+  async runCommandLine(line: string) {
+    if (this.runningCommand) {
+      this.notice("warn", "A command is running (Esc stops it)");
+      return;
+    }
+    const id = `user-command-${++this.commandSeq}`;
+    const item = this.add({
+      kind: "tool",
+      tool: {
+        id,
+        name: "bash",
+        user: true,
+        args: { command: line },
+        running: true,
+        output: "",
+        result: "",
+        isError: false,
+        display: null,
+        durationMs: 0,
+      },
+    });
+    if (item.kind !== "tool") return;
+    const t = item.tool;
+    this.tools.set(id, t);
+    this.runningCommand = true;
+    const start = Date.now();
+    try {
+      const out = await Bridge.RunCommandLine(id, line);
+      t.isError = !!out.is_error;
+      t.result = out.text;
+      t.display = out.display ?? null;
+      if (!out.cancelled) this.attached.push(out);
+    } catch (err) {
+      t.isError = true;
+      t.result = String(err);
+    } finally {
+      t.running = false;
+      t.durationMs = Date.now() - start;
+      this.runningCommand = false;
+    }
   }
 
   /** Shows a notice after the next transcript reload. */
@@ -97,7 +168,30 @@ export class Store {
     for (const it of t.items ?? []) {
       switch (it.kind) {
         case "user":
-          this.add({ kind: "user", text: it.text ?? "", attached: it.attached ?? [] });
+          // "! " lines show as cards before the message they went with,
+          // as when they ran.
+          for (const c of it.commands ?? []) {
+            this.add({
+              kind: "tool",
+              tool: {
+                id: "",
+                name: "bash",
+                user: true,
+                args: { command: c.line },
+                running: false,
+                output: "",
+                result: c.text,
+                isError: !!c.is_error,
+                display: c.display ?? null,
+                durationMs: 0,
+              },
+            });
+          }
+          this.add({
+            kind: "user",
+            text: it.text ?? "",
+            attached: [...(it.attached ?? []), ...(it.commands ?? []).map((c) => "! " + c.line.replace(/\s+/g, " "))],
+          });
           break;
         case "assistant":
           this.add({
@@ -323,7 +417,7 @@ export class Store {
           this.cur = null;
         }
         for (const t of this.tools.values()) {
-          if (t.running) {
+          if (t.running && !t.user) {
             t.running = false;
             t.isError = true;
           }
@@ -338,11 +432,16 @@ export class Store {
         // A prompt that got no reply was taken off the conversation: drop
         // it from the transcript and put it back in the composer, so
         // sending again (edited or not) replaces it.
-        const unanswered = e.unanswered ? [e.unanswered.startsWith("/") ? "/" + e.unanswered : e.unanswered] : [];
+        const unanswered = e.unanswered ? [escapeForInput(e.unanswered)] : [];
+        const back = e.unanswered ? this.sentAttached : [];
         if (unanswered.length > 0) this.dropLastUser();
-        void Bridge.TakeQueue().then((left) => {
-          const parts = [...unanswered, ...(left ?? [])];
+        this.sentAttached = [];
+        void Bridge.TakeQueued().then((left) => {
+          const parts = [...unanswered, ...(left ?? []).filter((q) => q.text).map((q) => escapeForInput(q.text))];
           if (parts.length > 0) this.draft = parts.join("\n\n");
+          // What was attached to unsent messages goes with the next one.
+          const cmds = [...back, ...(left ?? []).flatMap((q) => q.commands ?? [])];
+          if (cmds.length > 0) this.attached = [...cmds, ...this.attached];
         });
         void this.refreshState();
         break;
@@ -367,6 +466,14 @@ export class Store {
 }
 
 export const store = new Store();
+
+/** Returns text that was sent as a message in the form that sends it again
+ * as one: a leading "/" or ":" command is escaped by doubling it. */
+export function escapeForInput(text: string): string {
+  if (text.startsWith("/")) return "/" + text;
+  if (text.startsWith("::") || /^:\p{L}/u.test(text)) return ":" + text;
+  return text;
+}
 
 // endThinking records that an assistant message's thinking ended now, if
 // it was going.
