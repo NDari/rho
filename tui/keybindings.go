@@ -20,6 +20,13 @@ var keyBindings = []keyGroup{
 		{"ctrl+c", "clear the input; press twice to quit"},
 		{"ctrl+d", "quit (on empty input)"},
 	}},
+	{"Shell lines (! and a space at the start) and your commands (:name)", [][2]string{
+		{"enter", "run the line; its output goes to the model with your next message"},
+		{"esc", "stop the running command; otherwise leave the mode and keep the text as a message"},
+		{"backspace on an empty shell line", "leave the mode"},
+		{"ctrl+x", "remove the last attached output"},
+		{"↑ / ↓", "previous / next line with the same prefix"},
+	}},
 	{"While the agent works", [][2]string{
 		{"enter", "steer: interrupt after the current tool"},
 		{"alt+enter", "queue a follow-up message"},

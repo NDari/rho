@@ -71,15 +71,10 @@ type ExtensionCommand struct {
 	Description string
 }
 
+// commandList lists the slash commands: built-in ones, prompt templates
+// and extension commands.
 func (m *Model) commandList() []commandInfo {
 	cmds := append([]commandInfo(nil), builtinCommands...)
-	for n, c := range m.commands {
-		desc := c.Description
-		if desc == "" {
-			desc = "run " + c.Run
-		}
-		cmds = append(cmds, commandInfo{n, desc})
-	}
 	for _, t := range m.app.Templates {
 		cmds = append(cmds, commandInfo{t.Name, t.Description})
 	}
@@ -256,9 +251,6 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		// shell ends when the user exits it.
 		return m.runInTerminal(args, args != "")
 	default:
-		if c, ok := m.commands[name]; ok {
-			return m.runInTerminal(commandLine(c.Run, args), c.PauseAfter())
-		}
 		for _, t := range m.app.Templates {
 			if t.Name == name {
 				return m.sendText(t.Expand(args), false)
@@ -538,6 +530,8 @@ func (m *Model) helpText() string {
 - ctrl+f: search the transcript · pgup/pgdown, shift+↑/↓, mouse wheel: scroll · ctrl+end: follow
 - ↑/↓ on the first/last line: prompt history · tab: accept completion
 - @path attaches a file · start a message with // to send a literal slash
+- ! and a space at the start runs a shell command; its output goes to the model with your next message (esc leaves, ctrl+x removes the last output)
+- :name runs one of your commands (tui.commands) · start a message with :: to send a literal colon
 - Drag with the mouse to select text and copy it, or click in the input to move the cursor; shift+drag uses the terminal's own selection (or use /copy)
 
 **Commands**
@@ -545,6 +539,12 @@ func (m *Model) helpText() string {
 `)
 	for _, c := range m.commandList() {
 		fmt.Fprintf(&b, "- /%s: %s\n", c.name, c.desc)
+	}
+	if cmds := m.userCommandList(); len(cmds) > 0 {
+		b.WriteString("\n**Your commands** (tui.commands)\n\n")
+		for _, c := range cmds {
+			fmt.Fprintf(&b, "- :%s: %s\n", c.name, c.desc)
+		}
 	}
 	return b.String()
 }

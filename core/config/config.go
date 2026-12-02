@@ -220,12 +220,12 @@ type TUI struct {
 	// on release (default true). When false, use the terminal's own
 	// selection (usually shift+drag).
 	MouseSelect *bool `json:"mouse_select"`
-	// Commands are slash commands that run a program in place of the TUI,
-	// by name (global config only).
+	// Commands are ":name" commands that run a program in place of the
+	// TUI, by name (global config only).
 	Commands map[string]Command `json:"commands"`
 }
 
-// Command is a TUI slash command that runs a program in the terminal.
+// Command is a TUI ":name" command that runs a program in the terminal.
 type Command struct {
 	// Run is the command line, run by the user's shell. $ARGS, $1… and
 	// ${1}… are replaced by the arguments as typed; without them, the

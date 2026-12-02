@@ -113,7 +113,7 @@ For example, to also offer the search tools in normal sessions:
 
 ## Commands
 
-`tui.commands` adds slash commands to the TUI that run a program in the terminal, as `/shell` does, and return to Rho when it exits. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
+`tui.commands` adds commands to the TUI that run a program in the terminal, as `/shell` does, and return to Rho when it exits. You run one by typing a colon and its name at the start of the input (`:diff`); typing `:` lists them. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
 
 ```jsonc
 {
@@ -128,11 +128,26 @@ For example, to also offer the search tools in normal sessions:
 ```
 
 - `run` is the command line. It runs in your shell (`$SHELL`, or Git Bash on Windows), in the working directory, so it uses your shell's syntax.
-- `$ARGS` is replaced by the arguments as you typed them, and `$1`, `$2`… (or `${1}`…) by each one, quotes included, so `/grep "two words"` searches for the phrase. Without placeholders, the arguments go at the end: `/diff main` runs `git diff main`. The replacing happens before the shell sees the line, so a program that uses `$1` itself (an `awk` script, say) belongs in a script file.
+- `$ARGS` is replaced by the arguments as you typed them, and `$1`, `$2`… (or `${1}`…) by each one, quotes included, so `:grep "two words"` searches for the phrase. Without placeholders, the arguments go at the end: `:diff main` runs `git diff main`. The replacing happens before the shell sees the line, so a program that uses `$1` itself (an `awk` script, say) belongs in a script file.
 - Rho waits for a key after the program exits, so you can read its output. Set `"pause": false` for interactive programs that you quit yourself.
 - `description` is shown in completion and `/help`; without one, the command line is.
-- A name that is a built-in command, has spaces or a slash, or a command without `run` gets a warning at start and is ignored. These commands come before prompt templates and extension commands of the same name.
+- A name starts with a letter and has no spaces. A name that doesn't, or a command without `run`, gets a warning at start and is ignored. Names can be the same as slash commands: `:model` and `/model` are different commands.
+- `:name` counts only at the start of the input. A name that is not one of your commands gives an error and nothing is sent. To send a message that starts with a colon and a letter, start it with `::`; in the middle of a message, `:diff` is ordinary text.
 - `/shell COMMAND` runs a command line once, the same way.
+
+To run a command line and give its output to the model instead, start the input with `!` and a space: see [Shell lines](#shell-lines).
+
+## Shell lines
+
+Typing `!` and a space at the start of the input (or pasting or recalling a line that starts that way) switches the input to shell mode: the `! ` disappears, the input box takes the theme's warning color, and its label says that the line will run and its output will go to the model. Enter runs the line in your shell (`$SHELL`, or Git Bash on Windows) in the working directory, without a terminal, as the `bash` tool runs commands: the output streams into a card in the transcript, `bash.timeout` applies, and long output is cut to the last 2000 lines or 50 KB, with the full output in a temporary file. The program gets `RHO_SHELL=1`.
+
+The output does not start a turn. It is attached to the next message you send, a prompt or (while the agent works) a steering or follow-up message, and shown above the input until then, so you can run a few commands and then ask about them. Ctrl+X removes the last attachment. A command you stop with Esc is not attached. The session keeps the output in the message, so the model sees it on every later request.
+
+- `!cmd` without a space is an ordinary message.
+- Esc stops a running command; otherwise it leaves shell mode and keeps the text as a message. Backspace in an empty shell line also leaves the mode.
+- Up and Down in shell mode go through earlier shell lines only, and in a `:` line through earlier commands only.
+- The line runs without a terminal, so interactive programs belong in `/shell` or a `:` command.
+- Shell lines need no approval: you typed them. Extensions see the output in their `user_message` hook when the message is sent.
 
 ## Approval
 

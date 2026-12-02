@@ -479,7 +479,7 @@ func TestHistory_DedupAndLimit(t *testing.T) {
 func TestCompletionKeys(t *testing.T) {
 	m, _ := newTestModel(t)
 	typeText(m, "/he")
-	if m.comp == nil || len(m.comp.items) != 1 || m.comp.items[0].title != "/help" {
+	if m.comp == nil || m.comp.items[0].title != "/help" {
 		t.Fatalf("completion = %+v", m.comp)
 	}
 	m.handleKey(press("enter"))
@@ -493,24 +493,26 @@ func TestCompletionKeys(t *testing.T) {
 	// Tab fills in the command and leaves it to finish.
 	m.input.Reset()
 	typeText(m, "/re")
-	if m.comp == nil || len(m.comp.items) != 3 {
+	if m.comp == nil || len(m.comp.items) != 4 {
 		t.Fatalf("completion = %+v", m.comp)
 	}
-	// reload, resume, rewind: down twice, then up three times wraps to
-	// the last one.
+	// reload, resume, rewind, then tree (a fuzzy match): down three
+	// times, then one more wraps to the first, and up wraps to the last.
 	m.handleKey(press("down"))
 	m.handleKey(press("ctrl+n"))
-	if m.comp.cursor != 2 {
-		t.Errorf("cursor = %d, want 2", m.comp.cursor)
+	m.handleKey(press("down"))
+	if m.comp.cursor != 3 {
+		t.Errorf("cursor = %d, want 3", m.comp.cursor)
 	}
 	m.handleKey(press("down"))
 	if m.comp.cursor != 0 {
 		t.Errorf("cursor = %d after wrapping down, want 0", m.comp.cursor)
 	}
 	m.handleKey(press("up"))
-	if m.comp.cursor != 2 {
-		t.Errorf("cursor = %d after wrapping up, want 2", m.comp.cursor)
+	if m.comp.cursor != 3 {
+		t.Errorf("cursor = %d after wrapping up, want 3", m.comp.cursor)
 	}
+	m.handleKey(press("ctrl+p"))
 	m.handleKey(press("ctrl+p"))
 	m.handleKey(press("tab"))
 	if got := m.input.Value(); got != "/resume " {

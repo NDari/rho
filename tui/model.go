@@ -131,6 +131,17 @@ type Model struct {
 	shell atomic.Pointer[os.Process]
 	// commands are the valid commands of tui.commands, by name.
 	commands map[string]config.Command
+	// shellMode is set while the input is a "! " line (the "! " is not in
+	// the input box); literal while a ":" line is to be sent as a message.
+	shellMode bool
+	literal   bool
+	// running is the "! " line while it runs; attached holds the output
+	// of finished ones for the next message, and sentAttached what went
+	// with the last prompt, put back if the prompt gets no reply.
+	running      *runningCommand
+	cmdSeq       int
+	attached     []app.CommandOutput
+	sentAttached []app.CommandOutput
 	// uiSeq numbers extension prompts; prompts are those on screen.
 	uiSeq   atomic.Int64
 	prompts map[int64]openPrompt
@@ -349,6 +360,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finishShell(msg)
 		return m, nil
 
+	case commandDoneMsg:
+		m.finishCommand(msg)
+		return m, nil
+
 	case tea.KeyPressMsg:
 		return m, m.handleKey(msg)
 	}
@@ -357,9 +372,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) transcriptHeight() int {
 	h := m.height - m.inputHeight() - 1 // status bar
-	if q := m.queueLines(); len(q) > 0 {
-		h -= len(q)
-	}
+	h -= len(m.queueLines()) + len(m.attached)
 	if m.comp != nil {
 		h -= min(len(m.comp.items), 8)
 	}
@@ -402,13 +415,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch key {
 	case "ctrl+c":
+		if m.stopCommand() {
+			return nil
+		}
 		if m.busy {
 			m.agent.Cancel()
 			return nil
 		}
-		if m.input.Value() != "" {
-			m.input.Reset()
-			m.afterInputChange()
+		if m.input.Value() != "" || m.shellMode {
+			m.setInput("")
 			return nil
 		}
 		if time.Since(m.quitArmed) < 2*time.Second {
@@ -422,6 +437,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.quit()
 		}
 	case "esc":
+		if m.stopCommand() || m.leaveMode() {
+			return nil
+		}
 		if m.comp != nil {
 			m.comp = nil
 			return nil
@@ -430,6 +448,14 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.agent.Cancel()
 		}
 		return nil
+	case "ctrl+x":
+		m.detachLast()
+		return nil
+	case "backspace":
+		if m.shellMode && m.input.Value() == "" {
+			m.leaveMode()
+			return nil
+		}
 	case "ctrl+o":
 		m.expandAll = !m.expandAll
 		m.dirty = true
@@ -476,7 +502,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		case "tab", "enter":
 			m.acceptCompletion()
-			if key == "enter" && m.comp == nil && strings.HasPrefix(m.input.Value(), "/") && !strings.Contains(strings.TrimSpace(m.input.Value()), " ") {
+			if v := m.input.Value(); key == "enter" && m.comp == nil && (strings.HasPrefix(v, "/") || m.colonLine()) && !strings.Contains(strings.TrimSpace(v), " ") {
 				// Enter on a command completion runs it right away.
 				return m.submit(false)
 			}
@@ -500,17 +526,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "up":
 		if m.input.Line() == 0 {
-			if s, ok := m.hist.prev(m.input.Value()); ok {
-				m.input.SetValue(s)
-				m.afterInputChange()
+			if s, ok := m.hist.prev(m.inputText()); ok {
+				m.setInput(s)
 				return nil
 			}
 		}
 	case "down":
 		if m.input.Line() == m.input.LineCount()-1 {
 			if s, ok := m.hist.next(); ok {
-				m.input.SetValue(s)
-				m.afterInputChange()
+				m.setInput(s)
 				return nil
 			}
 		}
@@ -523,6 +547,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *Model) quit() tea.Cmd {
 	m.quitting = true
+	m.stopCommand()
 	m.agent.Cancel()
 	return tea.Quit
 }
@@ -532,7 +557,7 @@ func newInput() textarea.Model {
 	ta := textarea.New()
 	ta.ShowLineNumbers = false
 	ta.Prompt = ""
-	ta.Placeholder = "Message Rho · / for commands · @ for files"
+	ta.Placeholder = "Message Rho · / for commands · ! for shell · @ for files"
 	ta.CharLimit = 0
 	// The textarea sizes itself from its own soft-wrapped line count, so
 	// the box never lags behind the wrap and scrolls the first line away.
@@ -545,6 +570,7 @@ func newInput() textarea.Model {
 }
 
 func (m *Model) afterInputChange() {
+	m.checkMode()
 	m.updateCompletion()
 }
 
@@ -567,15 +593,20 @@ func (m *Model) updateCompletion() {
 	lines := strings.Split(val, "\n")
 	row := m.input.Line()
 	// A recalled entry opens no menu until it is edited, so up and down
-	// keep moving through history (back to the draft).
-	if row >= len(lines) || m.hist.showing(val) {
+	// keep moving through history (back to the draft). A shell line has
+	// no completion.
+	if row >= len(lines) || m.hist.showing(m.inputText()) || m.shellMode {
 		m.comp = nil
 		return
 	}
 	line := []rune(lines[row])
 	col := min(m.input.Column(), len(line))
 	before := string(line[:col])
-	m.comp = computeCompletion(before, row == 0, m.commandList(), m.app.Paths.Cwd)
+	var colon []commandInfo
+	if !m.literal {
+		colon = m.userCommandList()
+	}
+	m.comp = computeCompletion(before, row == 0, m.commandList(), colon, m.app.Paths.Cwd)
 }
 
 func (m *Model) acceptCompletion() {
@@ -597,41 +628,63 @@ func (m *Model) acceptCompletion() {
 
 func (m *Model) submit(followUp bool) tea.Cmd {
 	text := strings.TrimSpace(m.input.Value())
-	if text == "" {
+	if m.shellMode {
+		if text == "" {
+			return nil
+		}
+		if m.running != nil {
+			m.setFlash("a command is running (esc stops it)")
+			return nil
+		}
+		m.hist.add(shellPrefix + text)
+		m.setInput("")
+		m.follow = true
+		return m.runShellLine(text)
+	}
+	if text == "" && len(m.attached) == 0 {
 		return nil
 	}
+	literal := m.literal
 	m.hist.add(text)
-	m.input.Reset()
-	m.afterInputChange()
+	m.setInput("")
 	m.follow = true
 	m.dirty = true
 
-	if strings.HasPrefix(text, "/") && !strings.HasPrefix(text, "//") {
-		return m.runCommand(text)
-	}
-	if strings.HasPrefix(text, "//") {
+	switch {
+	case literal:
+	case strings.HasPrefix(text, "//"), strings.HasPrefix(text, "::"):
 		text = text[1:]
+	case strings.HasPrefix(text, "/"):
+		return m.runCommand(text)
+	case isColonCommand(text):
+		return m.runUserCommand(text)
 	}
 	return m.sendText(text, followUp)
 }
 
+// sendText sends a message, with the output of "! " lines attached: as a
+// prompt, or while the agent works as a steering or follow-up message.
 func (m *Model) sendText(text string, followUp bool) tea.Cmd {
+	attached := m.attached
 	if m.busy {
 		var err error
 		if followUp {
-			err = m.agent.FollowUp(text)
+			err = m.agent.FollowUpWith(text, app.CommandBlocks(attached))
 		} else {
-			err = m.agent.Steer(text)
+			err = m.agent.SteerWith(text, app.CommandBlocks(attached))
 		}
 		if err != nil {
 			m.addItem(&noticeItem{level: "error", text: err.Error()})
+		} else {
+			m.attached = nil
 		}
 		return nil
 	}
-	if err := m.agent.Prompt(m.app.BuildUserMessage(text)); err != nil {
+	if err := m.agent.Prompt(app.AttachCommands(m.app.BuildUserMessage(text), attached)); err != nil {
 		m.addItem(&noticeItem{level: "error", text: err.Error()})
 	} else {
 		m.busy = true
+		m.attached, m.sentAttached = nil, attached
 	}
 	return nil
 }
@@ -821,7 +874,7 @@ func (m *Model) handleEvent(e events.Event) {
 			m.cur = nil
 		}
 		for _, t := range m.tools {
-			if t.running {
+			if t.running && !t.user {
 				t.running = false
 				t.isError = true
 				t.touch()
@@ -837,29 +890,35 @@ func (m *Model) handleEvent(e events.Event) {
 		case "done", "error":
 			m.addItem(&noticeItem{level: "info", text: "turn took " + elapsed(ev.Duration)})
 		}
-		left := m.agent.TakeQueue()
+		var left []string
+		var back []app.CommandOutput
 		if ev.Unanswered != "" {
 			// The prompt got no reply and was taken off the conversation:
 			// drop it from the transcript and put it back in the editor, so
 			// sending again (edited or not) replaces it.
 			m.dropLastUserItem()
-			text := ev.Unanswered
-			if strings.HasPrefix(text, "/") {
-				text = "/" + text // sent as //..., not a command
-			}
-			left = append([]string{text}, left...)
+			left = append(left, escapeForInput(ev.Unanswered))
+			back = append(back, m.sentAttached...)
 		}
+		m.sentAttached = nil
+		for _, q := range m.agent.TakeQueued() {
+			if q.Text != "" {
+				left = append(left, escapeForInput(q.Text))
+			}
+			back = append(back, commandsFromBlocks(q.Attach)...)
+		}
+		// What was attached to unsent messages goes with the next one.
+		m.attached = append(back, m.attached...)
 		if len(left) > 0 {
 			// Put back what was not sent, in the order it was written and
 			// before the draft, so nothing typed is lost.
 			var parts []string
-			for _, s := range append(left, m.input.Value()) {
+			for _, s := range append(left, m.inputText()) {
 				if strings.TrimSpace(s) != "" {
 					parts = append(parts, s)
 				}
 			}
-			m.input.SetValue(strings.Join(parts, "\n\n"))
-			m.afterInputChange()
+			m.setInput(strings.Join(parts, "\n\n"))
 		}
 		m.gitBranch = app.GitBranch(m.app.Paths.ProjectRoot)
 	}
@@ -878,13 +937,22 @@ func (m *Model) dropLastUserItem() {
 }
 
 func (m *Model) addUserMessage(msg provider.Message) {
-	m.addItem(&userItem{text: userText(app.UserMessageText(msg))})
+	p := app.UserMessageParts(msg)
+	m.addItem(&userItem{text: userText(p.Text, p.Files, p.Commands)})
 }
 
-// userText shows a user message with its attached files.
-func userText(text string, attached []string) string {
+// userText shows a user message with what was attached to it: files, and
+// commands run with "! " (whose output has a card of its own).
+func userText(text string, files []string, cmds []app.CommandOutput) string {
+	attached := append([]string(nil), files...)
+	for _, c := range cmds {
+		attached = append(attached, "! "+oneLine(c.Line))
+	}
 	if len(attached) > 0 {
-		text += "\n(attached: " + strings.Join(attached, ", ") + ")"
+		if text != "" {
+			text += "\n"
+		}
+		text += "(attached: " + strings.Join(attached, ", ") + ")"
 	}
 	return text
 }
@@ -952,6 +1020,7 @@ func (m *Model) View() tea.View {
 	var parts []string
 	parts = append(parts, body...)
 	parts = append(parts, m.queueLines()...)
+	parts = append(parts, m.attachedLines()...)
 	if m.comp != nil {
 		parts = append(parts, m.comp.render(m.renderCtx(), 8)...)
 	}
@@ -1008,21 +1077,30 @@ func (m *Model) inputView() []string {
 	if m.busy {
 		borderColor = m.theme.Accent
 	}
-	bs := lipgloss.NewStyle().Foreground(c(borderColor))
 	label := ""
+	labelStyle := m.st.muted
 	switch {
 	case m.dlg != nil:
 		return m.dialogView()
 	case m.search != nil:
 		label = " search "
+	case m.shellMode:
+		borderColor = m.theme.Warning
+		labelStyle = lipgloss.NewStyle().Foreground(c(borderColor))
+		label = " ! shell · the output goes to the model with your next message · esc: leave "
+	case m.colonMatches():
+		borderColor = m.theme.ToolName
+		labelStyle = lipgloss.NewStyle().Foreground(c(borderColor))
+		label = " :command runs in the terminal · esc: send as a message "
 	case m.busy:
 		label = " enter: steer · alt+enter: queue · esc: cancel "
 	case m.agent.Session().BuildContext().Aside:
 		label = " side conversation (read-only) · /back to return "
 	}
+	bs := lipgloss.NewStyle().Foreground(c(borderColor))
 	top := "─"
 	if label != "" {
-		top += m.st.muted.Render(label)
+		top += labelStyle.Render(ansi.Truncate(label, max(0, w-4), "…"))
 	}
 	top = bs.Render("╭") + bs.Render(top)
 	top += bs.Render(strings.Repeat("─", max(0, w-ansi.StringWidth(stripANSI(top))-1)) + "╮")

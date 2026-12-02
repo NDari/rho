@@ -22,20 +22,29 @@ type commandInfo struct {
 	desc string
 }
 
-// computeCompletion inspects the text before the cursor.
-func computeCompletion(before string, isFirstLine bool, cmds []commandInfo, cwd string) *completion {
-	if isFirstLine && strings.HasPrefix(before, "/") && !strings.ContainsAny(before, " \t\n") {
-		prefix := strings.ToLower(before[1:])
-		var items []pickerItem
-		for _, c := range cmds {
-			if strings.HasPrefix(strings.ToLower(c.name), prefix) {
-				items = append(items, pickerItem{title: "/" + c.name, detail: c.desc, value: "/" + c.name + " "})
+// computeCompletion inspects the text before the cursor: slash commands
+// after "/" and the commands of tui.commands (colon) after ":" at the
+// start, matched fuzzily, or files after "@".
+func computeCompletion(before string, isFirstLine bool, slash, colon []commandInfo, cwd string) *completion {
+	if isFirstLine && !strings.ContainsAny(before, " \t\n") {
+		var prefix string
+		var cmds []commandInfo
+		switch {
+		case strings.HasPrefix(before, "/"):
+			prefix, cmds = "/", slash
+		case before == ":" || isColonCommand(before):
+			prefix, cmds = ":", colon
+		}
+		if prefix != "" {
+			var items []pickerItem
+			for _, c := range matchCommands(before[1:], cmds) {
+				items = append(items, pickerItem{title: prefix + c.name, detail: c.desc, value: prefix + c.name + " "})
 			}
+			if len(items) == 0 {
+				return nil
+			}
+			return &completion{kind: "command", items: items, token: before}
 		}
-		if len(items) == 0 {
-			return nil
-		}
-		return &completion{kind: "command", items: items, token: before}
 	}
 	tok := before
 	if i := strings.LastIndexAny(before, " \t\n"); i >= 0 {

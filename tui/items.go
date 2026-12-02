@@ -189,8 +189,10 @@ func (a *assistantItem) render(rc *renderCtx) []string {
 
 type toolItem struct {
 	cached
-	id       string
-	name     string
+	id   string
+	name string
+	// user marks a "! " line the user ran (name is "bash").
+	user     bool
 	args     json.RawMessage
 	running  bool
 	isError  bool
@@ -283,11 +285,14 @@ func (t *toolItem) render(rc *renderCtx) []string {
 				right = stat
 			}
 		}
-		name := rc.st.toolName.Render(t.name)
+		label, name := t.name, rc.st.toolName.Render(t.name)
+		if t.user {
+			label, name = "!", rc.st.warning.Render("!")
+		}
 		rightW := ansi.StringWidth(right)
-		avail := rc.width - 4 - ansi.StringWidth(t.name) - rightW - 2
+		avail := rc.width - 4 - ansi.StringWidth(label) - rightW - 2
 		sum := ansi.Truncate(t.summary(rc.cwd), max(avail, 5), "…")
-		gap := max(1, rc.width-3-ansi.StringWidth(t.name)-1-ansi.StringWidth(sum)-rightW)
+		gap := max(1, rc.width-3-ansi.StringWidth(label)-1-ansi.StringWidth(sum)-rightW)
 		header := icon + " " + name + " " + rc.st.text.Render(sum) + strings.Repeat(" ", gap) + rc.st.muted.Render(right)
 		out := []string{header}
 		body := t.body(rc)

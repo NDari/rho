@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/events"
 )
 
@@ -519,8 +520,10 @@ func TestFormatHelpers(t *testing.T) {
 		{plural(1, "line"), "1 line"},
 		{plural(2, "tool"), "2 tools"},
 		{oneLine(" a\n b\t c "), "a b c"},
-		{userText("see", []string{"a.go", "b.go"}), "see\n(attached: a.go, b.go)"},
-		{userText("see", nil), "see"},
+		{userText("see", []string{"a.go", "b.go"}, nil), "see\n(attached: a.go, b.go)"},
+		{userText("see", nil, nil), "see"},
+		{userText("fix", []string{"a.go"}, []app.CommandOutput{{Line: "go test\n./..."}}), "fix\n(attached: a.go, ! go test ./...)"},
+		{userText("", nil, []app.CommandOutput{{Line: "ls"}}), "(attached: ! ls)"},
 		{strings.Join(lastLines("a\nb\nc\n", 2), ","), "b,c"},
 		{strings.Join(lastLines("a\nb", 5), ","), "a,b"},
 		{diffStat(nil), ""},

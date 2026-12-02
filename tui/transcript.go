@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"encoding/json"
+
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/events"
 )
@@ -26,7 +28,13 @@ func (m *Model) loadTranscript() {
 		case app.ItemNote:
 			m.addItem(&noticeItem{level: "info", text: it.Text})
 		case app.ItemUser:
-			m.addItem(&userItem{text: userText(it.Text, it.Attached)})
+			// Commands run with "! " show as cards before the message they
+			// went with, as when they ran.
+			for _, c := range it.Commands {
+				args, _ := json.Marshal(map[string]string{"command": c.Line})
+				m.addItem(&toolItem{name: "bash", user: true, args: args, result: c.Text, isError: c.IsError, display: c.Display})
+			}
+			m.addItem(&userItem{text: userText(it.Text, it.Attached, it.Commands)})
 		case app.ItemAssistant:
 			m.addItem(&assistantItem{text: it.Text, thinking: it.Thinking, cancelled: it.Cancelled})
 		case app.ItemTool:

@@ -73,11 +73,11 @@ func TestDiffRenderFitsWidth(t *testing.T) {
 
 func TestCompletion(t *testing.T) {
 	cmds := []commandInfo{{"model", "switch"}, {"new", "new"}}
-	c := computeCompletion("/mo", true, cmds, "")
+	c := computeCompletion("/mo", true, cmds, nil, "")
 	if c == nil || len(c.items) != 1 || c.items[0].title != "/model" {
 		t.Fatalf("command completion = %+v", c)
 	}
-	if computeCompletion("/mo", false, cmds, "") != nil {
+	if computeCompletion("/mo", false, cmds, nil, "") != nil {
 		t.Error("commands complete only on the first line")
 	}
 	dir := t.TempDir()
@@ -87,7 +87,7 @@ func TestCompletion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "src", "main.go"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c = computeCompletion("look at @src/ma", true, cmds, dir)
+	c = computeCompletion("look at @src/ma", true, cmds, nil, dir)
 	if c == nil || len(c.items) != 1 || c.items[0].value != "@src/main.go " {
 		t.Fatalf("file completion = %+v", c)
 	}

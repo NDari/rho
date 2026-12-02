@@ -46,17 +46,20 @@ func TestSplitTyped(t *testing.T) {
 
 func TestUserCommands(t *testing.T) {
 	ok := config.Command{Run: "git diff"}
+	// Built-in names are fine: ":model" can't be mistaken for "/model".
 	cmds, warnings := userCommands(map[string]config.Command{
 		"diff":  ok,
 		"model": ok,
-		"a b":   ok,
 		"x/y":   ok,
+		"a b":   ok,
+		"2fa":   ok,
+		"":      ok,
 		"empty": {Run: "  "},
 	})
-	if want := map[string]config.Command{"diff": ok}; !reflect.DeepEqual(cmds, want) {
+	if want := map[string]config.Command{"diff": ok, "model": ok, "x/y": ok}; !reflect.DeepEqual(cmds, want) {
 		t.Errorf("commands = %v, want %v", cmds, want)
 	}
-	want := []string{`"a b" is not a valid`, "/empty has no run command", "/model is a built-in command", `"x/y" is not a valid`}
+	want := []string{`"" is not a valid`, `"2fa" is not a valid`, `"a b" is not a valid`, ":empty has no run command"}
 	if len(warnings) != len(want) {
 		t.Fatalf("warnings = %q, want %d", warnings, len(want))
 	}

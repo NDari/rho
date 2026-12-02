@@ -73,7 +73,8 @@ func TestStreamingMarkdown(t *testing.T) {
 }
 
 func TestCompletionTokens(t *testing.T) {
-	cmds := []commandInfo{{"model", "switch"}, {"Mode", "x"}}
+	cmds := []commandInfo{{"model", "switch"}, {"Mode", "x"}, {"fork", "y"}}
+	colon := []commandInfo{{"diff", "show the diff"}, {"log", "tig"}}
 	tests := []struct {
 		before    string
 		firstLine bool
@@ -84,9 +85,20 @@ func TestCompletionTokens(t *testing.T) {
 		{"/zz", true, ""},
 		{"text /mo", true, ""},
 		{"@", true, ""},
+		// Names starting with what was typed come first, then fuzzy matches.
+		{"/mdl", true, "/model"},
+		{"/ork", true, "/fork"},
+		{":", true, ":diff,:log"},
+		{":D", true, ":diff"},
+		{":lg", true, ":log"},
+		{":diff x", true, ""},
+		{":)", true, ""},
+		{"::d", true, ""},
+		{"see :d", true, ""},
+		{":d", false, ""},
 	}
 	for _, tt := range tests {
-		c := computeCompletion(tt.before, tt.firstLine, cmds, t.TempDir())
+		c := computeCompletion(tt.before, tt.firstLine, cmds, colon, t.TempDir())
 		var got []string
 		if c != nil {
 			for _, it := range c.items {
@@ -105,7 +117,7 @@ func TestFileCompletionTokenAtStart(t *testing.T) {
 	m, _ := newTestModel(t)
 	writeFile(t, m.app.Paths.Cwd, "notes.md")
 	for _, before := range []string{"@no", " @no", "a\tb @no"} {
-		c := computeCompletion(before, true, nil, m.app.Paths.Cwd)
+		c := computeCompletion(before, true, nil, nil, m.app.Paths.Cwd)
 		if c == nil || c.token != "@no" || len(c.items) != 1 || c.items[0].value != "@notes.md " {
 			t.Errorf("computeCompletion(%q) = %+v", before, c)
 		}

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
@@ -105,12 +106,9 @@ func (m *Model) shellCommand(line string, pause bool) (*shellCmd, error) {
 }
 
 // userCommands returns the commands of tui.commands that can run, and
-// warnings for those that can't.
+// warnings for those that can't. A name starts with a letter, as ":name"
+// does on the input line, and has no spaces.
 func userCommands(cmds map[string]config.Command) (map[string]config.Command, []string) {
-	builtin := map[string]bool{}
-	for _, c := range builtinCommands {
-		builtin[c.name] = true
-	}
 	names := make([]string, 0, len(cmds))
 	for n := range cmds {
 		names = append(names, n)
@@ -121,12 +119,10 @@ func userCommands(cmds map[string]config.Command) (map[string]config.Command, []
 	for _, n := range names {
 		c := cmds[n]
 		switch {
-		case n == "" || strings.ContainsAny(n, " \t/"):
-			warnings = append(warnings, fmt.Sprintf("tui.commands: %q is not a valid command name (no spaces or slashes); ignored", n))
-		case builtin[n]:
-			warnings = append(warnings, fmt.Sprintf("tui.commands: /%s is a built-in command; ignored", n))
+		case !isColonCommand(":"+n) || strings.ContainsFunc(n, unicode.IsSpace):
+			warnings = append(warnings, fmt.Sprintf("tui.commands: %q is not a valid command name (it starts with a letter and has no spaces); ignored", n))
 		case strings.TrimSpace(c.Run) == "":
-			warnings = append(warnings, fmt.Sprintf("tui.commands: /%s has no run command; ignored", n))
+			warnings = append(warnings, fmt.Sprintf("tui.commands: :%s has no run command; ignored", n))
 		default:
 			out[n] = c
 		}
