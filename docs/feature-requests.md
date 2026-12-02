@@ -23,7 +23,7 @@ Ideas for Rho, mostly the TUI and GUI, that are not built yet, with the notes fr
 | 17 | Extensions that run terminal programs | yes | no | to discuss |
 | 18 | Key bindings for commands | yes | yes | waits for remapping |
 | 19 | Driving a running Rho from the shell | yes | yes | to discuss |
-| 20 | Prefixes: `/` for Rho, `:` for commands, `!` for shell lines | yes | partly | to discuss |
+| 20 | Prefixes: `/` for Rho, `:` for commands, `! ` for shell lines | yes | yes | decided |
 
 ## 1. File restore and a changes view
 
@@ -257,28 +257,34 @@ RPC mode (`rpcmode/`, spec §11) already has a protocol for other programs to dr
 
 ## 20. Prefixes: `/` for Rho, `:` for commands, `!` for shell lines
 
-**To discuss.** Today one `/` namespace holds built-in commands, prompt templates, extension commands and the commands of `tui.commands` (item 9), so a name clash needs a rule (built-ins win, with a warning). Giving whatever runs a program its own prefix separates the two:
+**Decided, not built yet.** Today one `/` namespace holds built-in commands, prompt templates, extension commands and the commands of `tui.commands` (item 9), so a name clash needs a rule (built-ins win, with a warning). Giving whatever runs a program its own prefix separates them:
 
 - **`/`** talks to Rho: built-in commands, prompt templates and extension commands.
-- **`:name args`** runs a configured command (`:diff main`). Typing `:` lists only these, so the list stays short and can be searched.
-- **`!line`** runs a raw line in the user's shell (`!git log -5`), replacing `/shell COMMAND`.
+- **`:name args`** runs a configured command (`:diff main`) in the terminal, as `/diff` does today.
+- **`! line`** runs a line in the user's shell and gives its output to the model with the next message.
 
 Why:
 
-- **Security:** a leading `:` or `!` shows that a program will run, and no `/` command can run one. A clash can no longer turn a Rho command into a program, and project commands (item 16) could not shadow a built-in.
+- **Security:** a leading `:` or `! ` shows that a program will run, and no `/` command can run one. A clash can no longer turn a Rho command into a program, and project commands (item 16) could not shadow a built-in.
 - **Ergonomics:** the namespaces can't collide, so the "built-ins win" rule and its warning go away; each prefix gets its own short list.
 
-Agreed so far: `!` for raw lines, `:` for configured commands.
+Decisions:
 
-Open:
-
-- **Where the output goes ("redirect").** In other harnesses `!` output usually goes into the conversation, so users may expect the model to see it. Leaning that way (with item 12), but undecided: today nothing a command does reaches the session.
-- **Plain `!`:** whether `!` alone opens the interactive shell, and whether `/shell` stays as an alias that is easy to find. `/shell` is not released yet, so it can still change.
-- **Messages that start with `!` or `:`** ("!important", ":)") need an escape, as `//` sends a literal slash today.
-- **History:** whether `!` and `:` lines get their own history, like shell history, apart from prompts.
-- **Look:** the input box could change color in `!` or `:` mode, so it is clear that something will run.
-- **Search:** fuzzy matching for the `:` list, and maybe for `/` completion too (prefix matching today).
-- **GUI:** it has no terminal, so `:` commands are disabled there until background commands (item 13); `!` lines could run in the background with the output as a notice.
+- **No migration.** `/diff` for a configured command stops working and becomes `:diff` (Rho is before 1.0).
+- **Prefixes count only at the start of the input.** `:cmd` or `! ` later in a message is sent as written, as with `/`.
+- **`! ` mode:** when the input starts with `! ` (an exclamation mark and a space), whether typed, pasted or recalled from history, the input switches to shell mode: the `! ` is removed, the input box changes color, and a line says that the command will run and its output will go to the model. Pasted text behaves like typed text, so the color always warns that Enter will run something. `!cmd` without the space is an ordinary message. A message that starts with `! ` can't be sent as written; that is accepted.
+- **Running it:** Enter runs the line with the user's shell (`$SHELL -c`, Git Bash on Windows), as `/shell COMMAND` does, without a terminal: the output streams into a card in the transcript. It does not start a turn. The result (command line, exit status, output) is attached to the next message the user sends (a prompt, a steering message or a follow-up), shown as a removable attachment in the input area, so several commands can be run before asking about them, and removing one keeps it from the model. A command may run while a turn runs.
+- **Output limits:** as for the `bash` tool: `bash.timeout`, the last 2000 lines or 50 KB, the full output in a temporary file. ANSI color codes are stripped from what the model gets.
+- **In the session:** the attachment is a text block in the user message (`<command line="...">`), as `@file` contents are, so the session format does not change. The transcript, a resumed session and the HTML export show it as a command card.
+- **No approval and no tool hooks:** the user typed the command. Extensions see the attachment in `user_message` when the message is sent.
+- **Interactive programs** use `/shell`, `/shell COMMAND` or a `:` command; `! ` never gets a terminal.
+- **`:` mode:** the input changes color (a different one from `! `) once the line starts with `:` and a letter and the name matches a command or the start of one. The `:` stays visible, with a fuzzy-matched list of the configured commands below it. `:word` that names no command gives an error and is not sent, so a typo never reaches the model; `::` at the start sends the rest as written. `:)` (no letter after the colon) is sent as written.
+- **Esc:** kills a running `! ` command; otherwise, in `! ` or `:` mode, leaves the mode and keeps the text as an ordinary message; otherwise cancels the turn as today. Backspace in an empty `! ` input also leaves the mode.
+- **History:** one history file. Lines are saved with their prefix, so recalling one restores its mode; when the input starts with `! ` or `:`, Up and Down step only through lines with that prefix.
+- **Colors:** start with the theme's warning color for `! ` and its accent color for `:`, then adjust after trying them.
+- **Search:** fuzzy matching (a library such as `sahilm/fuzzy`) for the `:` list and for `/` completion, with prefix matches first.
+- **Frontends:** running a `! ` line and building the attachment live in `core/app`, so the GUI behaves the same. In the GUI, `:` commands that need a terminal are shown disabled, with the reason, until background commands (item 13). Headless and RPC modes send prompt text as written: the prefixes are a feature of the input box.
+- **Item 12** (`"output": "attach"` for `:` commands) can reuse the `! ` attachment.
 
 ### Suggested order (items 10 to 19)
 
