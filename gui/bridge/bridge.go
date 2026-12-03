@@ -796,19 +796,25 @@ func (b *Bridge) Extensions() []ExtensionInfo {
 	var out []ExtensionInfo
 	for _, x := range b.core().Ext.Extensions() {
 		x.Lock()
-		off := 0
-		for _, t := range x.Info.Tools {
-			if b.core().Ext.ToolDisabled(t.Name) {
-				off++
-			}
-		}
-		out = append(out, ExtensionInfo{
+		info := ExtensionInfo{
 			ID: x.ID, Name: x.Name, Kind: x.Kind, Project: x.Project,
 			Status: x.Status, Error: x.Err,
-			Tools: len(x.Info.Tools), ToolsOff: off, Commands: len(x.Info.Commands), Hooks: len(x.Info.Hooks),
+			Tools: len(x.Info.Tools), Commands: len(x.Info.Commands), Hooks: len(x.Info.Hooks),
 			Disabled: x.Status == ext.StatusDisabled,
-		})
+		}
+		var names []string
+		for _, t := range x.Info.Tools {
+			names = append(names, t.Name)
+		}
 		x.Unlock()
+		// ToolDisabled takes the manager's lock, which the manager holds
+		// while it takes an extension's, so call it after Unlock.
+		for _, n := range names {
+			if b.core().Ext.ToolDisabled(n) {
+				info.ToolsOff++
+			}
+		}
+		out = append(out, info)
 	}
 	return out
 }

@@ -563,3 +563,55 @@ func TestToolControlAndCapabilities(t *testing.T) {
 		t.Errorf("Supports answers = %q", ui.notified)
 	}
 }
+
+// TestDescribeAndRunningDoNotDeadlock calls Describe, which reads each
+// extension's state, alongside Commands, which lists the running
+// extensions, as the GUI's extension list and the start of a session do.
+// Taking the manager's lock and an extension's in opposite orders would
+// deadlock.
+func TestDescribeAndRunningDoNotDeadlock(t *testing.T) {
+	home := t.TempDir()
+	extDir := filepath.Join(home, "extensions", "hello")
+	if err := os.MkdirAll(extDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(filepath.Join("testdata", "hello", "hello.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extDir, "hello.go"), src, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Defaults()
+	cfg.Tools.Disabled = []string{"shout"}
+	m := ext.NewManager(ext.Options{
+		Paths:   config.Paths{Home: home, Cwd: home, ProjectRoot: home, ProjectDir: filepath.Join(t.TempDir(), ".rho")},
+		Config:  cfg,
+		UI:      &fakeUI{},
+		Builtin: []string{"read", "write", "edit", "bash"},
+		Launch:  inProcess,
+	})
+	m.Start(context.Background())
+	if exts := m.Extensions(); len(exts) != 1 || exts[0].Status != ext.StatusRunning {
+		t.Fatalf("extension not running: %s", m.Describe())
+	}
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, f := range []func(){func() { m.Describe() }, func() { m.Commands() }} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 20000 {
+				f()
+			}
+		}()
+	}
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		m.Stop()
+	case <-time.After(30 * time.Second):
+		// Stop would wait on the same locks, so leave the manager.
+		t.Fatal("Describe and Commands deadlocked")
+	}
+}

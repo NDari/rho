@@ -1133,7 +1133,8 @@ func (m *Manager) RunCommand(ctx context.Context, name, args string) error {
 	return fmt.Errorf("unknown command /%s", name)
 }
 
-// ToolDisabled reports whether tools.disabled names the tool.
+// ToolDisabled reports whether tools.disabled names the tool. It takes the
+// manager's lock, so don't call it while holding an extension's.
 func (m *Manager) ToolDisabled(name string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1155,6 +1156,11 @@ func (m *Manager) Describe() string {
 	if len(exts) == 0 {
 		return "No extensions found. Put extensions in ~/.rho/extensions (global) or .rho/extensions (project)."
 	}
+	// Read tools.disabled before taking an extension's lock: running()
+	// takes the manager's lock and then an extension's.
+	m.mu.Lock()
+	disabled := slices.Clone(m.o.Config.Tools.Disabled)
+	m.mu.Unlock()
 	var b strings.Builder
 	for _, e := range exts {
 		e.mu.Lock()
@@ -1167,7 +1173,7 @@ func (m *Manager) Describe() string {
 			fmt.Fprintf(&b, "  error: %s\n", e.Err)
 		}
 		for _, t := range e.Info.Tools {
-			if m.ToolDisabled(t.Name) {
+			if slices.Contains(disabled, t.Name) {
 				fmt.Fprintf(&b, "  tool: %s (disabled in tools.disabled)\n", t.Name)
 			} else {
 				fmt.Fprintf(&b, "  tool: %s\n", t.Name)
