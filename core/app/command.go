@@ -65,7 +65,7 @@ func (a *App) RunCommandLine(ctx context.Context, line string, progress func(str
 }
 
 // commandPrefix starts the text block of an attached command.
-const commandPrefix = "<command line="
+const commandPrefix = provider.CommandTag
 
 // Block is the text block the command is attached as: its line and exit
 // code in a <command> tag around the output, as @file contents are

@@ -147,7 +147,7 @@ func BenchmarkHookRoundTrip(b *testing.B) {
 			m := benchManager(b, mode, "noop")
 			ctx := context.Background()
 			for b.Loop() {
-				if text, _ := m.UserMessage(ctx, "hi"); text != "hi" {
+				if text, _ := m.UserMessage(ctx, "hi", nil); text != "hi" {
 					b.Fatalf("text = %q", text)
 				}
 			}

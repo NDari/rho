@@ -39,9 +39,11 @@ type Hooks interface {
 	// BeforeCompaction may supply its own summary ("" for none). An
 	// error stops the compaction.
 	BeforeCompaction(ctx context.Context, msgs []provider.Message) (string, error)
-	// UserMessage may rewrite the text of a user message before it is
-	// saved, or block it by returning a non-empty reason.
-	UserMessage(ctx context.Context, text string) (string, string)
+	// UserMessage may rewrite the text the user wrote before the message
+	// is saved, or block it by returning a non-empty reason. attachments
+	// are the texts attached to it (@file contents, shell-line output),
+	// which are kept as they are.
+	UserMessage(ctx context.Context, text string, attachments []string) (string, string)
 	// BeforeRequest may replace the system prompt and messages of one
 	// model request. The session is not changed.
 	// tools names the tools offered; returning a subset narrows them for
@@ -855,29 +857,39 @@ func (a *Agent) appendUserTexts(ctx context.Context, queued []Queued) (sent bool
 }
 
 // filterUser runs the user_message hook on a user message before it is
-// saved. Its text may be replaced (attachments are kept); ok is false when
-// an extension blocked it, and a notice says why.
+// saved. The text the user wrote may be replaced; attachments are kept in
+// place. ok is false when an extension blocked it, and a notice says why.
 func (a *Agent) filterUser(ctx context.Context, m provider.Message) (provider.Message, bool) {
 	h := a.getHooks()
 	if h == nil || m.Role != provider.RoleUser {
 		return m, true
 	}
-	text := m.TextContent()
-	repl, reason := h.UserMessage(ctx, text)
+	var text strings.Builder
+	var attachments []string
+	for i, b := range m.Content {
+		switch {
+		case provider.IsAttachment(i, b):
+			attachments = append(attachments, b.Text)
+		case b.Type == provider.BlockText:
+			text.WriteString(b.Text)
+		}
+	}
+	repl, reason := h.UserMessage(ctx, text.String(), attachments)
 	if reason != "" {
 		a.emit(events.Notice{Level: "warn", Text: "message not sent: " + reason})
 		return m, false
 	}
-	if repl == text {
+	if repl == text.String() {
 		return m, true
 	}
 	out := m
 	out.Content = nil
 	replaced := false
-	for _, b := range m.Content {
-		if b.Type != provider.BlockText {
+	for i, b := range m.Content {
+		switch {
+		case b.Type != provider.BlockText || provider.IsAttachment(i, b):
 			out.Content = append(out.Content, b)
-		} else if !replaced {
+		case !replaced:
 			out.Content = append(out.Content, provider.Text(repl))
 			replaced = true
 		}

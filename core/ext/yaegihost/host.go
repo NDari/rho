@@ -163,12 +163,12 @@ func (h *host) handle(ctx context.Context, method string, params json.RawMessage
 		}
 		if hook == ext.HookMessageEnd || hook == ext.HookToolEnd {
 			select {
-			case h.notes <- func() { h.hook(hook, p) }:
+			case h.notes <- func() { _, _ = h.hook(hook, p) }:
 			default: // the extension is not keeping up; drop it
 			}
 			return nil, nil
 		}
-		return h.hook(hook, p), nil
+		return h.hook(hook, p)
 	}
 	return nil, &rpc.Error{Code: rpc.CodeMethodNotFound, Message: "unknown method " + method}
 }
@@ -269,11 +269,14 @@ func (h *host) runCommand(p ext.CommandRunParams) error {
 	return err
 }
 
-func (h *host) hook(name string, p ext.HookParams) ext.HookResult {
+// hook runs the handlers registered for name in order. A handler that
+// panics makes the hook fail, after the others have run, so that Rho fails
+// closed (spec 12.4) instead of going ahead as if it had answered {}.
+func (h *host) hook(name string, p ext.HookParams) (ext.HookResult, error) {
 	reg.mu.Lock()
 	fns := append([]func(Event) Response(nil), reg.hooks[name]...)
 	reg.mu.Unlock()
-	ev := Event{Name: name, Tool: p.Tool, Transcript: p.Transcript, Text: p.Text, System: p.System, Aside: p.Aside, EntryID: p.EntryID, Tools: p.Tools}
+	ev := Event{Name: name, Tool: p.Tool, Transcript: p.Transcript, Text: p.Text, Attachments: p.Attachments, System: p.System, Aside: p.Aside, EntryID: p.EntryID, Tools: p.Tools}
 	if p.Message != nil {
 		if b, err := json.Marshal(p.Message); err == nil {
 			_ = json.Unmarshal(b, &ev.Message)
@@ -296,14 +299,18 @@ func (h *host) hook(name string, p ext.HookParams) ext.HookResult {
 		ev.Result = b.String()
 	}
 	var out ext.HookResult
+	var failed error
 	for _, fn := range fns {
 		var r Response
 		if err := safeCall(func() { r = fn(ev) }); err != nil {
+			if failed == nil {
+				failed = fmt.Errorf("%s handler: %w", name, err)
+			}
 			continue
 		}
 		if r.Block != "" {
 			out.Block = r.Block
-			return out
+			return out, nil
 		}
 		if r.Args != nil {
 			if b, err := json.Marshal(r.Args); err == nil {
@@ -334,7 +341,10 @@ func (h *host) hook(name string, p ext.HookParams) ext.HookResult {
 			}
 		}
 	}
-	return out
+	if failed != nil {
+		return ext.HookResult{}, failed
+	}
+	return out, nil
 }
 
 const stagedPkg = "rhoextension"

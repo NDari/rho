@@ -525,7 +525,10 @@ import (
 
 func main() {
 	rho.On("before_tool_call", func(e rho.Event) rho.Response {
-		panic("first handler panics")
+		if e.Tool == "bash" {
+			panic("first handler panics")
+		}
+		return rho.Response{}
 	})
 	rho.On("before_tool_call", func(e rho.Event) rho.Response {
 		if cmd, _ := e.Args["command"].(string); strings.Contains(cmd, "rm -rf") {
@@ -549,6 +552,9 @@ func main() {
 	rho.On("user_message", func(e rho.Event) rho.Response {
 		if e.Text == "stop" {
 			return rho.Response{Block: "no"}
+		}
+		if len(e.Attachments) > 0 {
+			return rho.Response{Text: e.Text + " +" + strings.Join(e.Attachments, ",")}
 		}
 		return rho.Response{Text: "[" + e.Text + "]"}
 	})
@@ -584,6 +590,13 @@ func TestHooks(t *testing.T) {
 			t.Errorf("block = %q, want dangerous", got.Block)
 		}
 	})
+	t.Run("a panicking handler fails the hook", func(t *testing.T) {
+		var res ext.HookResult
+		err := r.conn.Call(context.Background(), "hook/before_tool_call", ext.HookParams{Tool: "bash", Args: json.RawMessage(`{"command":"ls"}`)}, &res)
+		if err == nil || !strings.Contains(err.Error(), "first handler panics") {
+			t.Errorf("hook error = %v (result %+v), want the panic", err, res)
+		}
+	})
 	t.Run("args are replaced in order", func(t *testing.T) {
 		got := r.hook(t, "before_tool_call", ext.HookParams{Tool: "read", Args: json.RawMessage(`{"path":"secret.txt"}`)})
 		var args map[string]any
@@ -612,6 +625,9 @@ func TestHooks(t *testing.T) {
 		}
 		if got := r.hook(t, "user_message", ext.HookParams{Text: "stop"}); got.Block != "no" || got.Text != "" {
 			t.Errorf("stop = %+v", got)
+		}
+		if got := r.hook(t, "user_message", ext.HookParams{Text: "see", Attachments: []string{"a", "b"}}); got.Text != "see +a,b" {
+			t.Errorf("with attachments, text = %q", got.Text)
 		}
 	})
 	t.Run("compaction summary", func(t *testing.T) {

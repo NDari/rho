@@ -71,8 +71,11 @@ type Event struct {
 	IsError bool
 	// Transcript is set for before_compaction.
 	Transcript string
-	// Text is the user's message (user_message).
-	Text string
+	// Text is the text the user wrote, and Attachments the texts
+	// attached to the message, such as @file contents and shell-line
+	// output, which are kept as they are (user_message).
+	Text        string
+	Attachments []string
 	// System and Messages are the request about to be sent
 	// (before_request); messages are in the session file's JSON format.
 	// Aside marks a side conversation.
@@ -150,8 +153,10 @@ func RegisterCommand(name, description string, run func(args string) error) {
 	reg.commands = append(reg.commands, command{name, description, run})
 }
 
-// On registers a hook handler. Events: session_start, before_tool_call,
-// after_tool_call, turn_end, before_compaction, session_end.
+// On registers a hook handler. Events: session_start, user_message,
+// before_request, before_tool_call, after_tool_call, turn_end,
+// before_compaction, session_end, and the notifications message_end and
+// tool_end.
 func On(event string, fn func(e Event) Response) {
 	reg.mu.Lock()
 	defer reg.mu.Unlock()

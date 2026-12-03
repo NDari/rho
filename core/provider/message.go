@@ -116,6 +116,24 @@ func UserText(s string) Message {
 	return Message{Role: RoleUser, Content: []Block{Text(s)}}
 }
 
+// Text attached to a user message, such as @file contents and the output
+// of a shell line, goes in a text block of its own that starts with one of
+// these tags. The first block of a message is the user's text unless it is
+// an attached command (a message may hold only attachments).
+const (
+	FileTag    = "<file path="
+	CommandTag = "<command line="
+)
+
+// IsAttachment reports whether block i of a user message is attached text
+// rather than text the user wrote.
+func IsAttachment(i int, b Block) bool {
+	if b.Type != BlockText {
+		return false
+	}
+	return strings.HasPrefix(b.Text, CommandTag) || (i > 0 && strings.HasPrefix(b.Text, FileTag))
+}
+
 // TextContent concatenates the text blocks of a message.
 func (m Message) TextContent() string {
 	var b strings.Builder

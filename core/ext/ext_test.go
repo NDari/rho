@@ -324,10 +324,10 @@ func TestMessageHooksEndToEnd(t *testing.T) {
 		t.Fatalf("extension not running: %s", m.Describe())
 	}
 
-	if text, reason := m.UserMessage(ctx, "fix TBD"); text != "fix the parser" || reason != "" {
+	if text, reason := m.UserMessage(ctx, "fix TBD", nil); text != "fix the parser" || reason != "" {
 		t.Errorf("user_message rewrite = %q, %q", text, reason)
 	}
-	if _, reason := m.UserMessage(ctx, "my password is hunter2"); reason != "looks like a secret (blocked by extension msg)" {
+	if _, reason := m.UserMessage(ctx, "my password is hunter2", nil); reason != "looks like a secret (blocked by extension msg)" {
 		t.Errorf("user_message block = %q", reason)
 	}
 

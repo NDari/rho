@@ -94,7 +94,7 @@ func startScripted(t *testing.T, s script) (*ext.Manager, *noticeLog) {
 func hookOutcomes(m *ext.Manager, notices *noticeLog) map[string]string {
 	ctx := context.Background()
 	out := map[string]string{}
-	if _, reason := m.UserMessage(ctx, "hi"); reason != "" {
+	if _, reason := m.UserMessage(ctx, "hi", nil); reason != "" {
 		out[ext.HookUserMessage] = reason
 	}
 	if _, _, _, err := m.BeforeRequest(ctx, "s", []provider.Message{provider.UserText("q")}, []string{"read"}, false); err != nil {

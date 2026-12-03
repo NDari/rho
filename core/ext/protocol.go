@@ -121,8 +121,11 @@ type HookParams struct {
 	Result    *ToolResult     `json:"result,omitempty"`
 	// Transcript is a plain-text rendering of the messages to compact.
 	Transcript string `json:"transcript,omitempty"`
-	// Text (user_message) is the text of the user's message.
-	Text string `json:"text,omitempty"`
+	// Text (user_message) is the text the user wrote, and Attachments
+	// the texts attached to the message (@file contents, shell-line
+	// output), which a hook sees but cannot change.
+	Text        string   `json:"text,omitempty"`
+	Attachments []string `json:"attachments,omitempty"`
 	// System and Messages (before_request) are the request about to be
 	// sent, messages in the session file's format; Aside marks a side
 	// conversation.
@@ -142,7 +145,7 @@ type HookResult struct {
 	// Block (before_tool_call, user_message) stops the call or message
 	// with this reason.
 	Block string `json:"block,omitempty"`
-	// Text (user_message) replaces the message's text.
+	// Text (user_message) replaces the text the user wrote.
 	Text string `json:"text,omitempty"`
 	// System and Messages (before_request) replace the request's system
 	// prompt and messages, for this request only.

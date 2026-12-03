@@ -163,7 +163,7 @@ func UserMessageParts(msg provider.Message) UserParts {
 			p.Text = b.Text
 			continue
 		}
-		if strings.HasPrefix(b.Text, "<file path=") {
+		if strings.HasPrefix(b.Text, provider.FileTag) {
 			if j := strings.Index(b.Text, "\""); j >= 0 {
 				if k := strings.Index(b.Text[j+1:], "\""); k >= 0 {
 					p.Files = append(p.Files, b.Text[j+1:j+1+k])
@@ -217,7 +217,7 @@ func (a *App) BuildUserMessage(text string) provider.Message {
 		if err != nil || strings.ContainsRune(string(data), 0) {
 			continue
 		}
-		msg.Content = append(msg.Content, provider.Text(fmt.Sprintf("<file path=%q>\n%s\n</file>", ref, string(data))))
+		msg.Content = append(msg.Content, provider.Text(fmt.Sprintf("%s%q>\n%s\n</file>", provider.FileTag, ref, string(data))))
 	}
 	return msg
 }

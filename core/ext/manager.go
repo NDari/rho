@@ -1363,10 +1363,10 @@ func (m *Manager) AfterToolCall(ctx context.Context, name string, args json.RawM
 
 // UserMessage implements agent.Hooks: each extension in turn may rewrite
 // the text or block the message. A hook that fails blocks it.
-func (m *Manager) UserMessage(ctx context.Context, text string) (string, string) {
+func (m *Manager) UserMessage(ctx context.Context, text string, attachments []string) (string, string) {
 	for _, e := range m.hooked(ctx, HookUserMessage) {
 		var res HookResult
-		if err := m.hookCall(ctx, e, 10*m.timeout(), HookUserMessage, HookParams{Text: text}, &res); err != nil {
+		if err := m.hookCall(ctx, e, 10*m.timeout(), HookUserMessage, HookParams{Text: text, Attachments: attachments}, &res); err != nil {
 			return text, err.Error()
 		}
 		if res.Block != "" {

@@ -18,12 +18,14 @@ import (
 
 // testHooks implements Hooks with functions for the two message hooks.
 type testHooks struct {
-	user    func(text string) (string, string)
-	request func(system string, msgs []provider.Message) (string, []provider.Message)
-	before  func(name string, args json.RawMessage) (json.RawMessage, string)
-	message func(id string, m provider.Message)
-	toolEnd func(name string, args json.RawMessage, res tools.Result)
-	tools   func(offered []string) []string
+	user func(text string) (string, string)
+	// attached records the attachments user_message is given.
+	attached *[]string
+	request  func(system string, msgs []provider.Message) (string, []provider.Message)
+	before   func(name string, args json.RawMessage) (json.RawMessage, string)
+	message  func(id string, m provider.Message)
+	toolEnd  func(name string, args json.RawMessage, res tools.Result)
+	tools    func(offered []string) []string
 	// requestErr and compactErr make before_request and
 	// before_compaction fail.
 	requestErr error
@@ -53,7 +55,10 @@ func (h testHooks) ToolEnd(name string, args json.RawMessage, res tools.Result) 
 		h.toolEnd(name, args, res)
 	}
 }
-func (h testHooks) UserMessage(_ context.Context, text string) (string, string) {
+func (h testHooks) UserMessage(_ context.Context, text string, attachments []string) (string, string) {
+	if h.attached != nil {
+		*h.attached = attachments
+	}
 	if h.user == nil {
 		return text, ""
 	}
@@ -91,6 +96,56 @@ func TestUserMessageHookRewritesAndKeepsAttachments(t *testing.T) {
 	saved := a.Session().BuildContext().Messages[0]
 	if saved.TextContent() != "HELLO" || len(saved.Content) != 2 || saved.Content[1].Type != provider.BlockImage {
 		t.Errorf("saved message = %+v", saved)
+	}
+}
+
+func TestUserMessageHookKeepsAttachedText(t *testing.T) {
+	file := provider.Text(provider.FileTag + "\"a.txt\">\nfile body\n</file>")
+	cmd := provider.Text(provider.CommandTag + "\"ls\" exit=\"0\">\nout\n</command>")
+	tests := []struct {
+		name     string
+		content  []provider.Block
+		wantText string // the text the hook gets
+		want     []string
+	}{
+		{"text, file and command", []provider.Block{provider.Text("see @a.txt"), file, cmd}, "see @a.txt",
+			[]string{"SEE @A.TXT", file.Text, cmd.Text}},
+		{"only a command", []provider.Block{cmd}, "", []string{cmd.Text}},
+		{"text starting with a file tag", []provider.Block{provider.Text(provider.FileTag + "x")}, provider.FileTag + "x",
+			[]string{strings.ToUpper(provider.FileTag + "x")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, _, _ := newTestAgent(t, fake.New("fake", fake.Step{Text: "ok"}))
+			var gotText string
+			var attached []string
+			a.SetHooks(testHooks{attached: &attached, user: func(text string) (string, string) {
+				gotText = text
+				return strings.ToUpper(text), ""
+			}})
+			if err := a.Run(context.Background(), provider.Message{Role: provider.RoleUser, Content: tt.content}); err != nil {
+				t.Fatal(err)
+			}
+			if gotText != tt.wantText {
+				t.Errorf("hook text = %q, want %q", gotText, tt.wantText)
+			}
+			var wantAttached []string
+			for i, b := range tt.content {
+				if provider.IsAttachment(i, b) {
+					wantAttached = append(wantAttached, b.Text)
+				}
+			}
+			if strings.Join(attached, "|") != strings.Join(wantAttached, "|") {
+				t.Errorf("attachments = %q, want %q", attached, wantAttached)
+			}
+			var saved []string
+			for _, b := range a.Session().BuildContext().Messages[0].Content {
+				saved = append(saved, b.Text)
+			}
+			if strings.Join(saved, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("saved blocks = %q, want %q", saved, tt.want)
+			}
+		})
 	}
 }
 
