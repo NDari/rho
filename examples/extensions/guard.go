@@ -1,7 +1,10 @@
 //go:build rho
 
 // guard is a Rho extension that asks for confirmation before risky bash
-// commands. Copy it to ~/.rho/extensions/ to use it.
+// commands. Copy it to ~/.rho/extensions/ to use it. Rho's own approval
+// (approval.mode "auto", the default) already asks before every bash
+// command, so guard is most useful with approval.mode "off", or as a
+// starting point for a hook that blocks or rewrites commands.
 package main
 
 import (

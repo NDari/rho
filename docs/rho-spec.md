@@ -2,7 +2,7 @@
 
 *A minimal-core, richly presented coding agent harness, written in Go.*
 
-Status: draft v0.1 · License: MIT
+Status: living document, kept in step with the code · License: MIT
 
 ---
 
@@ -28,7 +28,7 @@ Status: draft v0.1 · License: MIT
 - macOS and Linux fully supported; Windows as beta (Git Bash required).
 
 ### Non-goals (v1)
-- MCP, sub-agents, plan mode, permission prompts, built-in to-dos, background bash. (All possible later as extensions.)
+- MCP, sub-agents, plan mode, permission rules beyond the approval prompts of §5, built-in to-dos, background bash. (All possible later as extensions.)
 - Subscription / OAuth logins. API keys only.
 - Sandboxing. Security parity with pi: Rho runs with the user's permissions (see §13).
 - Filesystem rewind. Rewind only ever affects the conversation.
@@ -60,10 +60,10 @@ Status: draft v0.1 · License: MIT
 - **JSON-RPC is used only** for extensions and the optional RPC mode (§11).
 - Transport inside the extension manager is an interface, so an in-memory transport could be added later without protocol changes.
 
-### Package layout (proposal)
+### Package layout
 
 ```
-cmd/rho/            main, flag parsing, subcommands (`rho update`, `rho init`, `rho key`, `rho ext-host`)
+cmd/rho/            main, flag parsing, subcommands (`rho update`, `rho init`, `rho key`, `rho docs`, `rho export`, `rho ext-host`)
 core/app/           wires config, sessions, providers, tools, extensions and the agent
 core/agent/         agent loop, turn state, steering/follow-up queue, branching
 core/tools/         read, write, edit, bash, grep, find, ls (+ platform files)
@@ -73,6 +73,7 @@ core/prompt/        system prompt, AGENTS.md, SYSTEM.md, skills, prompt template
 core/docs/          the built-in docs and skills: rho docs, and the installed copy for the model
 rpcmode/            rho --mode rpc: JSON-RPC on stdio for other programs (a frontend, like headless/)
 core/provider/      neutral message types; fake/ (tests), registry/
+core/provider/replay/        replays recorded responses with injected faults (tests)
 core/provider/openaicompat/  Chat Completions and Responses API adapters
 core/provider/anthropic/     Anthropic Messages API adapter
 core/provider/streamutil/    stall watchdog, retry-after, debug log shared by the adapters
@@ -81,6 +82,7 @@ core/provider/ratelimit/     requests/tokens per minute limits
 core/ext/           extension manager, protocol, trust store; rpc/ (JSON-RPC)
 core/ext/yaegihost/ Yaegi-based extension host + `rho` symbol package
 core/config/        config loading, merging, validation
+core/secret/        API keys in the system keychain
 core/jsonc/         JSONC decoding (with defined and unknown keys), comment-keeping edits, TOML conversion
 core/events/        event types shared by frontends
 core/theme/         color themes (built-in and user), shared by the frontends and the export
@@ -88,7 +90,9 @@ core/update/        release checks and self-update (§19)
 tui/                Bubble Tea app, components, themes, diff renderer
 headless/           print and JSON modes
 gui/                separate Go module: Wails GUI (`rho-gui`), see §18
+gui/bridge/         connects the core to the GUI frontend
 gui/frontend/       Svelte + TypeScript web frontend
+integration/        cross-cutting tests: config, providers, agent, tools and session files together
 ```
 
 Clean package seams keep personal patches small and easy to rebase.
@@ -161,7 +165,7 @@ Used in side conversations (§7.5): the read-only tools offered, plus the read-o
 
 ### Approval
 
-Before a tool call runs, after the `before_tool_call` hooks (so on the arguments it will run with), the agent classes it and may ask the user (`core/agent/approval.go`; the design and its reasons are in [approval.md](approval.md)):
+Before a tool call runs, after the `before_tool_call` hooks (so on the arguments it will run with), the agent classes it and may ask the user (`core/agent/approval.go`; the design and its reasons are in `docs/approval.md` in the repository):
 
 | Class | Calls | `off` | `auto` (default) | `strict` |
 |---|---|---|---|---|
@@ -195,7 +199,7 @@ Block    = Text{text}
 
 ### v1 providers
 - **OpenAI-compatible** (Chat Completions) with configurable `base_url`: covers OpenAI itself, llama.cpp `llama-server`, Ollama, LM Studio, vLLM, OpenRouter, Google Gemini's OpenAI-compatible endpoint and similar.
-  - Gemini needs tool call thought signatures preserved (`ToolCall.opaque`) and thought summaries requested explicitly (`include_thoughts`).
+  - Gemini needs tool call thought signatures preserved (`ToolCall.opaque`). Its thought summaries must be requested explicitly (`include_thoughts`), which Rho does not do yet.
 - **OpenAI Responses API** (provider `type = "openai-responses"`): stateless (`store=false`), with encrypted reasoning items kept in the session as `Thinking.opaque`.
 - **Anthropic** (Messages API, provider `type = "anthropic"`; built in as `anthropic` with `ANTHROPIC_API_KEY`): the official Go SDK, used with only the configured key (never credentials it would find in the environment or a claude.ai sign-in, which third-party tools may not use). `base_url` is the API root without `/v1`, so llama.cpp's `llama-server`, which also serves `/v1/messages`, works too.
   - Thinking blocks keep their `signature` (or a redacted block's data) in `Thinking.opaque` and go back unchanged, in order, to the provider that produced them. On current Claude models a thinking block is bound to everything before it; when that changed (compaction keeps recent turns after a summary, or `/reload` rebuilt the system prompt), requests set `block_binding.prefix_mismatch_behavior = "drop_block"` (beta `thinking-binding-controls-2026-08-01`) so the API drops those blocks instead of failing the request.
@@ -220,7 +224,7 @@ For models or gateways without native tool calls, `tool_format = "xml"` (on a pr
 Implementation preference: use the **official Go SDKs** (or a widely used, well-maintained client library) per provider. Hand-written HTTP + SSE clients only where no good library exists.
 
 ### Models config
-Models are listed under their provider (`providers.NAME.models`). Per model: `id` (unique across providers), `name`, `context_window`, `max_output`, `supports_images`, `supports_thinking`, optional pricing (for cost display), and the XML tool options (`tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences`), which default to the provider's. Local servers often don't report context size, so it's always configurable. `default_model` picks the model for new sessions; without it, the first model of the first provider by name.
+Models are listed under their provider (`providers.NAME.models`). Per model: `id` (unique across providers), `name`, `context_window`, `max_output`, `supports_images`, `supports_thinking`, `reasoning_effort` (`low`, `medium`, `high`; `xhigh` and `max` on Anthropic), optional pricing (for cost display), and the XML tool options (`tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences`), which default to the provider's. Local servers often don't report context size, so it's always configurable. `default_model` picks the model for new sessions; without it, the first model of the first provider by name.
 
 ### Mid-session switching
 - `/model` switches the model for subsequent requests; recorded as a `model_change` entry.
@@ -248,12 +252,12 @@ API keys only, looked up in this order when a provider is built:
 
 ### 7.2 Entry schema
 
-Common fields: `id` (short random), `parent` (id or null), `type`, `ts`.
+Common fields: `id` (short random), `parent` (id; left out on the first entry), `type`, `ts`.
 
 | type | purpose |
 |---|---|
-| `header` | first line: version, cwd, created, rho version |
-| `message` | a neutral `Message` |
+| `header` | first line: `version`, `cwd`, `rho_version`, and `forked_from` (source session and entry) for a `/fork`; `ts` is when it was created |
+| `message` | a neutral `Message`; a tool result also carries `display` (presentation data such as a diff, never sent to the model) and `approval` (§5) |
 | `model_change` | provider/model switch |
 | `compaction` | `summary`, `first_kept` (entry id), token stats |
 | `checkout` | moves the current position to `target` (used by rewind / back) |
@@ -282,7 +286,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
 
 ## 8. Compaction
 
-- **Automatic.** Triggered when estimated context tokens exceed `context_window − reserve` (default reserve: 16k tokens, constant for now).
+- **Automatic.** Triggered when estimated context tokens exceed `context_window - reserve` (`compaction.reserve`, default 16000 tokens).
 - Token estimate: last provider-reported usage + rough estimate (chars/4) for newer entries. Thinking that is not sent back (all plain thinking text; only opaque encrypted reasoning is replayed) is left out: when the last response had such thinking, its input tokens are used and the rest of the response is estimated, since its output tokens count the thinking too.
 - Process: summarize everything before a cut point, keeping roughly the most recent 20k tokens verbatim (cut at a turn boundary, never inside a tool call/result pair). Append a `compaction` entry.
 - The summary is requested at the end of the conversation itself, with the same system prompt and tools, so the provider's prompt cache covers everything except the instruction. If the model calls a tool, returns nothing, or the request overflows, Rho retries once with a plain transcript (long tool results shortened) and shows a notice.
@@ -300,7 +304,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
 - **SYSTEM.md:** `.rho/SYSTEM.md` or `~/.rho/SYSTEM.md` replaces the built-in system prompt; `APPEND_SYSTEM.md` appends to it.
 - **Built-in system prompt:** short (target under 1,000 tokens): role, tools, cwd, date, platform/shell notes.
 - **Skills:** Agent Skills format (`SKILL.md` with `name` and `description` frontmatter). Discovered from `~/.rho/skills/` and `.rho/skills/`, after Rho's built-in skills (global and project skills with the same name replace them). Only names, descriptions and paths go into the system prompt; the model reads a skill on demand with `read`.
-- **Built-in docs (self-extension):** the user docs (`configuration.md`, `extensions.md`, this spec, `gui.md`), the examples and the built-in skills are embedded in the binary (`embed.go`). `rho docs [topic or file]` prints them. At start Rho installs them in `~/.rho/docs/<content hash>/` (guides at the top, skills as `skills/<name>/SKILL.md`, examples under `examples/`) and removes older copies. The built-in `rho-extensions` skill tells the model where they are, so a model inside Rho can read the guide and examples and write an extension in one session.
+- **Built-in docs (self-extension):** the user docs (`configuration.md`, `extensions.md`, `rpc.md`, this spec, `gui.md`), the examples and the built-in skills are embedded in the binary (`embed.go`). `rho docs [topic or file]` prints them. At start Rho installs them in `~/.rho/docs/<content hash>/` (guides at the top, skills as `skills/<name>/SKILL.md`, examples under `examples/`) and removes older copies. The built-in `rho-extensions` skill tells the model where they are, so a model inside Rho can read the guide and examples and write an extension in one session.
 - **Prompt templates:** markdown files in `~/.rho/prompts/` and `.rho/prompts/` become slash commands (`/name args…`), with `$ARGS` / `$1…` substitution.
 - `/context` command shows exactly what was loaded and its token cost.
 - **When the system prompt is built:** on the first request, then kept, keyed by the offered tools and whether it is a side conversation. Rereading the files on every request would change the request prefix whenever the model edits `AGENTS.md` or the date rolls over, voiding the provider's prompt cache and dropping earlier thinking blocks. It is rebuilt, rereading every file above, when the prefix changes anyway: after compaction, on a model or session switch, when the tool set changes (extensions reload), and on `/reload`.
@@ -314,7 +318,7 @@ Built with Bubble Tea, Bubbles, Lip Gloss, Glamour (markdown) and Chroma (syntax
 ### Layout
 - Full-screen: scrollable transcript, input editor at the bottom, status bar.
 - Status bar: model, context usage (% and tokens), prompt cache use, session cost, cwd/branch, current position (main vs aside). Cache use (`cache 94% (243/259)`) is the share of the session's input tokens read from the provider's cache, then the requests that read from it out of all requests. It is counted from the usage of every request (compaction summaries too) and rebuilt from the session's messages when a session is opened, and it is shown only once the provider has reported cache reads or writes.
-- Built-in transcript search and copy mode (to make up for leaving terminal scrollback).
+- Built-in transcript search (Ctrl+F) and copying by mouse selection and `/copy` (to make up for leaving terminal scrollback).
 
 ### Rendering
 - **Markdown:** Glamour, themed. While streaming, render completed blocks once and only re-render the in-progress tail, to avoid re-rendering the whole message per token.
@@ -333,7 +337,7 @@ Built with Bubble Tea, Bubbles, Lip Gloss, Glamour (markdown) and Chroma (syntax
 - **Prefixes:** a line starting with `/` is a Rho command, `:name` runs a user command (below) and `!` with a space is a shell line; each counts only at the start of the input. `//` and `::` send the rest as a message.
 - **Shell lines:** `! ` at the start of the input (typed, pasted or recalled) switches to shell mode: the prefix leaves the input, which takes the warning color and a label saying the output goes to the model. Enter runs the line in the user's shell (as `/shell` finds it) without a terminal, through the `bash` tool's runner (`bash.timeout`, output cut the same way, process tree killed on cancel), with `RHO_SHELL=1`, into a card in the transcript (`core/app.RunCommandLine`). It starts no turn: the output is attached to the next message the user sends, prompt, steering or follow-up, as a `<command line="..." exit="N">` text block after the text (as `@file` contents are), and listed above the input until then; a prompt template counts as a message. Ctrl+X removes the last one, and a command stopped with Esc is not attached. Opening another session file (`SessionChanged` with another path: `/new`, `/resume`, `/fork`) drops the attachments, and a line still running then is not attached; rewind, the tree and side conversations stay in the same file and keep them. Attachments of a prompt that got no reply, and of unsent queued messages, come back with their text. Transcripts and the export show the block as a card before the message. One line runs at a time. Esc stops a running line, then leaves shell mode (or turns a `:` line into a message), then cancels the turn; Backspace in an empty shell line leaves the mode. No approval or tool hooks apply. History keeps lines with their prefix, and Up and Down in a shell or `:` line visit only lines of that kind.
 - Mouse: the wheel scrolls; dragging selects transcript or input text and copies it on release (OSC 52, to both the clipboard and the primary selection); in the input, a click moves the cursor and typing or deleting replaces the selection. On by default; `tui.mouse_select = false` leaves selection to the terminal. Shift+drag always uses the terminal's selection.
-- Keys: Enter send · Shift+Enter / Alt+Enter / Ctrl+J newline · Esc cancel · Ctrl+C cancel/clear/quit (twice) · Ctrl+G edit the input in `$VISUAL` or `$EDITOR` (else `vi`, or `notepad` on Windows; editors with arguments such as `code --wait` work; the text comes back unsent, and an empty file or a failed editor leaves the input as it was) · while busy: Enter steers, Alt+Enter queues a follow-up.
+- Keys: Enter send · Shift+Enter / Alt+Enter / Ctrl+J newline · Esc cancel · Ctrl+C cancel/clear/quit (twice) · Ctrl+G edit the input in `$VISUAL` or `$EDITOR` (else `vi`, or `notepad` on Windows; editors with arguments such as `code --wait` work; the text comes back unsent, and an empty file or a failed editor leaves the input as it was) · Ctrl+D quit on empty input · Ctrl+O expand or collapse tool output · Ctrl+T show thinking · Ctrl+F search · Ctrl+X remove the last attached output · while busy: Enter steers, Alt+Enter queues a follow-up. `/keybindings` lists them all.
 - Each turn ends with a note of how long it took ("turn took 1m23s", or "cancelled after 5s"). It is shown live only, not saved in the session.
 - Closing the terminal (SIGHUP) or SIGTERM quits as `/quit` does: the turn and any running command are cancelled, a `/shell` shell is hung up and the session is saved.
 
@@ -346,7 +350,7 @@ Built with Bubble Tea, Bubbles, Lip Gloss, Glamour (markdown) and Chroma (syntax
 
 **Export:** `/export [file]` (TUI and GUI) and `rho export [session file] [-o file]` save the conversation on the current path as one self-contained HTML page (default `rho-<session>.html` in the working directory): messages rendered from Markdown with goldmark, thinking and tool calls collapsed, edits as diffs, tool results cut at 20,000 characters, compaction summaries. Raw HTML in messages is escaped, so the page runs nothing a model wrote. It follows the system's light or dark scheme.
 
-In the TUI, `/config` lists the settings that can change while Rho runs (`default_model`, `reasoning_effort` for the current model, `theme`, `tui.show_thinking`, `tui.mouse_select`, `tui.side_by_side_width`, `compaction.auto`, `compaction.reserve`, `compaction.keep_recent`, `approval.mode`, `max_retries`, `bash.timeout`, `bash.max_timeout`). Up/Down select, Enter moves the selected setting to its next value; `/config KEY VALUE` sets any value. Changes apply at once and are saved to the global config by editing just that key (per-model settings in the model's entry under its provider), so comments are kept; the file is formatted as it is saved.
+In the TUI, `/config` lists the settings that can change while Rho runs (`default_model`, `reasoning_effort` for the current model, `theme`, `theme_dark`, `theme_light`, `tui.show_thinking`, `tui.mouse_select`, `tui.side_by_side_width`, `compaction.auto`, `compaction.reserve`, `compaction.keep_recent`, `approval.mode`, `max_retries`, `bash.timeout`, `bash.max_timeout`, `update_check`). Up/Down select, Enter moves the selected setting to its next value; `/config KEY VALUE` sets any value. Changes apply at once and are saved to the global config by editing just that key (per-model settings in the model's entry under its provider), so comments are kept; the file is formatted as it is saved.
 
 ## 11. Headless mode
 
@@ -356,9 +360,10 @@ In the TUI, `/config` lists the settings that can change while Rho runs (`defaul
 - Ctrl-C (SIGINT), SIGTERM (sent by service managers, and on Windows when the console window is closed) and SIGHUP (a Unix terminal was closed) cancel the turn: the result is `cancelled` and what streamed stays in the session. In RPC mode they shut Rho down as `shutdown` does.
 - `--max-steps N` stops the turn with an error after N model responses, so a stuck run cannot loop forever. A final answer within the limit is a success.
 - Never asks for approval (§5): `--approval allow` (the default) runs every call; `--approval deny` declines each call the approval mode would ask about, with a result telling the model why, and the turn goes on. The same flag applies to RPC mode.
-- Works with `-c` / `-r`, `--model`, `--tools`, `--no-project-context`, `--system-file` and `--append-system-file`.
+- Works with `-c`, `--session`, `--model`, `--tools`, `--no-extensions`, `--no-project-context`, `--system-file` and `--append-system-file`; `-r` needs the TUI and is an error with `-p`.
+- Prompt text piped or redirected into stdin is added after the argument prompt (`rho -p "Review this" < file`), or is the whole prompt without one.
 - Used heavily for automated tests.
-- **RPC mode** (`rho --mode rpc`): another program drives Rho with JSON-RPC 2.0 on stdin and stdout, newline-delimited as for extensions (it reuses `core/ext/rpc`). Requests: `initialize`, `prompt`, `steer`, `follow_up`, `cancel`, `wait` (the turn result, as in `rho -p --json`), `session/info`, `session/messages`, `session/new`, `set_model`, `compact`, `shutdown`, and the `exit` notification. Every core event is sent as an `event` notification. Extensions' `ui/` requests are forwarded to the client; a client that cannot answer gets the headless defaults. The protocol is in [rpc.md](rpc.md); it is versioned (`protocol_version` 1) and is the stable way to embed Rho, while `core/app` is not promised to be.
+- **RPC mode** (`rho --mode rpc`): another program drives Rho with JSON-RPC 2.0 on stdin and stdout, newline-delimited as for extensions (it reuses `core/ext/rpc`). Requests: `initialize`, `prompt`, `steer`, `follow_up`, `cancel`, `wait` (the turn result, as in `rho -p --json`), `session/info`, `session/messages`, `session/new`, `set_model`, `set_tools`, `compact`, `shutdown`, and the `exit` notification. Every core event is sent as an `event` notification. Extensions' `ui/` requests are forwarded to the client; a client that cannot answer gets the headless defaults. The protocol is in [rpc.md](rpc.md); it is versioned (`protocol_version` 1) and is the stable way to embed Rho, while `core/app` is not promised to be.
 
 ## 12. Extensions
 
@@ -382,7 +387,7 @@ In the TUI, `/config` lists the settings that can change while Rho runs (`defaul
   - **Tools:** name, description, JSON Schema params. Rho calls `tool/execute`; extension may stream progress.
   - **Commands:** slash commands with description; Rho calls `command/run`.
   - **Hooks** (events): `session_start`, `user_message` (may rewrite or block a user message before it is saved), `before_request` (may replace the system prompt and messages of one model request; the session is not changed), `before_tool_call` (may block or modify args), `after_tool_call` (may modify result), `turn_end`, `before_compaction` (may supply its own summary), `session_end`.
-  - `user_message` sees every user message: typed, queued (steering and follow-ups, joined into one) and appended by extensions. Its text may be replaced (attachments are kept). A blocked message is not saved or sent, and a notice gives the reason.
+  - `user_message` sees every user message: typed, queued (steering and follow-ups, joined into one) and appended by extensions. It gets the text the user wrote as `text` and the attached texts (`@file` contents, shell-line output) as `attachments`; it may replace `text`, while attachments and images are kept as they are. A blocked message is not saved or sent, and a notice gives the reason.
   - `before_request` also gets the names of the tools offered and may narrow them for that request; the system prompt's tool list is rebuilt to match unless the hook replaced the prompt, and calls to tools that were not offered are refused.
   - `before_request` runs before each request of a turn, including side conversations (`aside` is set), but not compaction requests. Messages use the session file's format, and tool calls and results are re-paired afterwards. What it adds counts toward the output limit (§8). Changing earlier messages defeats the provider's prompt cache, so adding to the system prompt or the end is cheaper.
   - Hooks run in extension order, each seeing the previous one's changes.
@@ -400,14 +405,14 @@ In the TUI, `/config` lists the settings that can change while Rho runs (`defaul
 - `/extensions` lists extensions; Enter turns one on or off without restarting the others and saves the choice in `extensions.disabled` in the global config. Tab shows status, registrations and errors.
 
 ### 12.6 Yaegi host API
-A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterCommand`, `On(event, fn)`, `UI.Confirm/Select/Input/Notify/Status`, `Log`. Interpreted code also gets the Go standard library. No broader SDK for now.
+A small `rho` package exposed to interpreted code: `Info`, `RegisterTool` (with `ToolContext.Progress/Cancelled/Done`), `RegisterCommand`, `On(event, fn)`, `UI.Confirm/Select/Input/Notify/Status`, `Log`, `AppendMessage`, `Session.Info/Messages`, `Agent.SetModel/SetTools/Cancel/Compact` and `Supports`; [extensions.md](extensions.md) documents them. A handler that panics fails its hook, so the hook fails closed (§12.4). Interpreted code also gets the Go standard library.
 
 ## 13. Security model
 
 - Parity with pi: **no sandbox**. Tools and extensions run with the user's permissions. Documented prominently; recommend containers/VMs for untrusted work.
 - **Approval** (§5): the TUI and GUI ask before `bash`, edits outside the project and extension tools that are not read-only (`approval.mode = auto`, the default). It is a pause before actions, not a security boundary; an allowed `bash` command can do anything. A project config can only make it stricter.
 - Project extensions require hash-based approval (§12.3).
-- **Project config is restricted:** `.rho/config.jsonc` may not add providers, change their settings (endpoints, API key sources), redefine a model the global config defines (under any provider), or set extension commands, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check` or `tui.keybindings`, so a cloned repo can't redirect your API keys or a global model's prompts, run code without approval, turn tools back on, silence update checks or remap keys. It may add models with new ids to configured providers, add to `tools.disabled`, make `approval.mode` stricter and lower `bash.max_timeout`. Those keys are only honored from global config (or after the project is trusted), and an ignored key gets a warning.
+- **Project config is restricted:** `.rho/config.jsonc` may not add providers, change their settings (endpoints, API key sources), redefine a model the global config defines (under any provider), or set `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check`, `tui.keybindings` or `tui.commands`, so a cloned repo can't redirect your API keys or a global model's prompts, run code without approval, turn tools back on, silence update checks, remap keys or add commands that run programs. It may add models with new ids to configured providers, add to `tools.disabled`, make `approval.mode` stricter and lower `bash.max_timeout`. Those keys are only honored from global config, and an ignored key gets a warning.
 - **Untrusted checkouts:** project instruction files (`SYSTEM.md`, `AGENTS.md`, skills, prompts) load without approval, so a repository can steer the model. `--no-project-context` ignores all of them, and `--tools` limits what the model can do.
 
 ## 14. Configuration
@@ -415,7 +420,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
 - Global: `~/.rho/config.jsonc`; project: `.rho/config.jsonc` (restricted keys, see §13). Project overrides global.
 - Format: JSONC (JSON with `//` and `/* */` comments and trailing commas), read and edited with `tailscale/hujson` (`core/jsonc`). The same format is used for themes and extension manifests. Keys are case-sensitive; unknown keys give a warning. `/config` edits the file in place, keeping comments, and formats it.
 - Migration from TOML: Rho read TOML (`config.toml`, `themes/*.toml`, `rho-extension.toml`) before. A TOML file with no JSONC file beside it is converted once (keys in order, comments dropped, `[[models]]` moved under their providers, with `default_model` set to the first model when missing) with a warning, and left in place; only the JSONC file is read afterwards. The converter is the only use of the TOML library and can be removed in a later release.
-- Contents: default model, providers, models, theme, keybindings (not applied yet, see Later), bash timeout defaults, tool selection (§5), compaction reserve (internal for now), side-by-side diff width, `update_check` (§19).
+- Contents: every key is listed with its default in `core/config/schema.go`, and described in [configuration.md](configuration.md). `tui.keybindings` is parsed but not applied yet (see Later).
 - `rho init` writes a starting `~/.rho/config.jsonc` for a local llama.cpp server (`http://localhost:9931/v1`, llama-server's default port; older versions use 8080) and never replaces an existing file. When no model is configured, `rho` prints the same example and points at `rho init`; the GUI's start-up screen offers to create the file.
 - Data directories via Go's standard per-OS config/cache locations where appropriate; `~/.rho/` as the user-facing home.
 
@@ -449,7 +454,7 @@ A tiny `rho` package exposed to interpreted code: `RegisterTool`, `RegisterComma
     - Speed up the `gui` CI job (about 7 minutes): cache the `wails3` tool build used for bindings, and check what else the job rebuilds each run.
     - Test `rho-gui` on Windows (only cross-compiled so far), including the update and the absence of console windows.
     - Releases stay unsigned for now. macOS signing and notarization start working once the secrets in `docs/releasing.md` are added; Windows signing is not set up.
-12. **Later:** images in TUI, native Gemini API, extension SDK, in-memory extension transport, optional compaction settings, custom key bindings (`tui.keybindings` is parsed but not applied yet; `/keybindings` lists the fixed bindings).
+12. **Later:** images in TUI, native Gemini API, extension SDK, in-memory extension transport, custom key bindings (`tui.keybindings` is parsed but not applied yet; `/keybindings` lists the fixed bindings).
 
 ## 17. Decisions on former open questions
 
@@ -480,7 +485,7 @@ A desktop frontend built with [Wails](https://wails.io) v3. It is a frontend lik
 - Ctrl+F searches the rendered transcript (what is on screen; collapsed tool output is not searched).
 - The window can switch to another project directory (`/open`, a native folder dialog) with a new session, without restarting.
 - A sidebar lists the project's sessions (newest first; a click resumes one), with **New session** at the top, the project folder (a click opens another) and **Settings** at the bottom. It can be hidden; the choice is remembered per browser profile.
-- **Settings** (also `/config` with no arguments) is a window of forms over the config files, so nobody has to edit JSONC by hand. Its sections are General, Providers, Appearance, Tools, Compaction, Extensions and Terminal, built from field lists in `core/config` (`FileFields`, `ProviderFields`, `ModelFields`). Every config key has a field there (a test checks it), except `tui.keybindings`, which is not applied yet; nothing is hidden behind an advanced switch. A field's placeholder is the value that applies without it, which is Rho's real default: a field whose Go zero value stands for another value (`cache_ttl` 0 means 300) gives that value. A field that applies only under a condition (`When`: another field of the same form has one of some values, such as `tool_format` `xml` or a provider type) is disabled otherwise, unless the file sets it so it can be removed, and its hover text says why (`prompt_cache_key`: only openai-compat and openai-responses providers send a prompt cache key). A switch picks the global file or the project's. Each field shows the value that applies when the file doesn't set it (the built-in default, or under a project the global value); **Use the default** removes the key. Under Global, a value the project overrides says so. Under This project, keys only the global config may set (§13) are locked, provider settings are read-only and only models can be added, and a note says whether git ignores the file, since a file in the repository is shared. Providers are cards (type, URL, models, whether the key variable is visible to the GUI); a provider's form can store its key in the system keychain and shows whether one is stored under its `api_key_keyring` account; a provider's form has **Test connection**, which lists the server's models (`provider.ModelLister`), and its models' forms can fill themselves from that list (Anthropic's API also gives context window, output limit and capabilities). Saving goes through `config.EditFile`: it edits only what changed, keeps comments (a rename moves the entry with its comments), refuses a change that would stop the config from loading or that Rho would ignore, refuses to write over a file that changed since the form read it, and the open project picks the change up at once (`App.EditConfig`: config, providers, models, tools; extensions start or stop on `/reload`). On the start-up screen the settings work too, and closing them tries to start again.
+- **Settings** (also `/config` with no arguments) is a window of forms over the config files, so nobody has to edit JSONC by hand. Its sections are General, Providers, Appearance, Tools, Compaction, Extensions and Terminal, built from field lists in `core/config` (`FileFields`, `ProviderFields`, `ModelFields`). Every config key has a field there (a test checks it), except `tui.keybindings`, which is not applied yet, and `tui.commands`, which is edited in the file; nothing is hidden behind an advanced switch. A field's placeholder is the value that applies without it, which is Rho's real default: a field whose Go zero value stands for another value (`cache_ttl` 0 means 300) gives that value. A field that applies only under a condition (`When`: another field of the same form has one of some values, such as `tool_format` `xml` or a provider type) is disabled otherwise, unless the file sets it so it can be removed, and its hover text says why (`prompt_cache_key`: only openai-compat and openai-responses providers send a prompt cache key). A switch picks the global file or the project's. Each field shows the value that applies when the file doesn't set it (the built-in default, or under a project the global value); **Use the default** removes the key. Under Global, a value the project overrides says so. Under This project, keys only the global config may set (§13) are locked, provider settings are read-only and only models can be added, and a note says whether git ignores the file, since a file in the repository is shared. Providers are cards (type, URL, models, whether the key variable is visible to the GUI); a provider's form can store its key in the system keychain and shows whether one is stored under its `api_key_keyring` account; a provider's form has **Test connection**, which lists the server's models (`provider.ModelLister`), and its models' forms can fill themselves from that list (Anthropic's API also gives context window, output limit and capabilities). Saving goes through `config.EditFile`: it edits only what changed, keeps comments (a rename moves the entry with its comments), refuses a change that would stop the config from loading or that Rho would ignore, refuses to write over a file that changed since the form read it, and the open project picks the change up at once (`App.EditConfig`: config, providers, models, tools; extensions start or stop on `/reload`). On the start-up screen the settings work too, and closing them tries to start again.
 - When the project cannot be opened (no model configured, a broken config file), the window still opens and shows the error, an example configuration and a way to try again, since a GUI started from a desktop launcher has no terminal for the message. Without a config file it offers to create one from the example.
 - Release builds offer a newer version in a notice (§19), from the GUI's own downloads: **Update and restart** installs it and starts the new `rho-gui` with the same folder and session (`-session`, once the session has a file); it is disabled while the agent works. **Later** hides it until the next start.
 - Go extensions run as `<host> ext-host <file>`. `rho-gui` prefers a `rho` binary next to itself (or on `PATH` with the same version) as the host, because starting `rho-gui` again would load the GUI libraries in every extension process; it falls back to itself. The GUI archives and `Rho.app` include `rho` for this reason.

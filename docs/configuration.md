@@ -1,6 +1,6 @@
 # Configuration
 
-Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check`, `tui.keybindings` and `tui.commands` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
+Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check`, `tui.keybindings` (not applied yet) and `tui.commands` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
 
 The files are JSONC: JSON that also allows `//` and `/* */` comments and trailing commas. Keys are case-sensitive, and Rho warns about a key it doesn't know.
 
@@ -12,7 +12,7 @@ Earlier versions of Rho used TOML files. When it finds a `config.toml` with no `
 
 ## Updates
 
-Rho asks GitHub for the latest release at most once a day, when the TUI or the GUI starts (never in print mode), and shows a banner (TUI) or an offer to update and restart (GUI) when there is a newer one. `rho update` installs it. Set `update_check = false`, or the `RHO_NO_UPDATE_CHECK` environment variable, to stop the check; `rho update` still works. Builds of a modified checkout have no version and never check.
+Rho asks GitHub for the latest release at most once a day, when the TUI or the GUI starts (never in print mode), and shows a banner (TUI) or an offer to update and restart (GUI) when there is a newer one. `rho update` installs it. Set `"update_check": false`, or the `RHO_NO_UPDATE_CHECK` environment variable, to stop the check; `rho update` still works. A modified checkout built with `go build` or `task build` has no version and never checks; `task install` builds take their version from the commit and do check.
 
 ## Example
 
@@ -59,6 +59,7 @@ Rho asks GitHub for the latest release at most once a day, when the TUI or the G
 	"bash": {
 		"timeout":     120, // default timeout in seconds
 		"max_timeout": 600, // the most the model may request
+		// "shell": "/usr/bin/zsh", // the shell bash runs in (default: bash, else sh, on the PATH; Git Bash on Windows)
 	},
 
 	"tui": {
@@ -100,6 +101,7 @@ Rho has seven built-in tools: `read`, `write`, `edit` and `bash`, offered by def
 - Whenever `bash` is not offered, `grep`, `find` and `ls` are added unless disabled. A read-only assistant is `--tools read`. An extension tool with one of those names replaces the built-in one, unless you listed the built-in yourself.
 - Side conversations (`/aside`) always get the read-only built-ins that are not disabled.
 - A project's `.rho/config.jsonc` can add to `tools.disabled` but cannot set `tools.enabled`.
+- `bash` runs commands with `bash`, or `sh` when there is no `bash`, found on the `PATH`; on Windows it looks for Git Bash. `bash.shell` (global config only) names another shell. On Windows it is also the shell for `/shell`, `:` commands and shell lines.
 
 For example, to also offer the search tools in normal sessions:
 
@@ -113,7 +115,7 @@ For example, to also offer the search tools in normal sessions:
 
 ## Commands
 
-`tui.commands` adds commands to the TUI that run a program in the terminal, as `/shell` does, and return to Rho when it exits. You run one by typing a colon and its name at the start of the input (`:diff`); typing `:` lists them. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
+`tui.commands` adds commands to the TUI (not the GUI, which lists them as unavailable) that run a program in the terminal, as `/shell` does, and return to Rho when it exits. You run one by typing a colon and its name at the start of the input (`:diff`); typing `:` lists them. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
 
 ```jsonc
 {
@@ -132,22 +134,22 @@ For example, to also offer the search tools in normal sessions:
 - Rho waits for a key after the program exits, so you can read its output. Set `"pause": false` for interactive programs that you quit yourself.
 - `description` is shown in completion and `/help`; without one, the command line is.
 - A name starts with a letter and has no spaces. A name that doesn't, or a command without `run`, gets a warning at start and is ignored. Names can be the same as slash commands: `:model` and `/model` are different commands.
-- `:name` counts only at the start of the input. A name that is not one of your commands gives an error and nothing is sent. To send a message that starts with a colon and a letter, start it with `::`; in the middle of a message, `:diff` is ordinary text.
+- `:name` counts only at the start of the input. A name that is not one of your commands gives an error and nothing is sent. To send a message that starts with a colon and a letter, start it with `::` or press Esc, which turns the line into an ordinary message; in the middle of a message, `:diff` is ordinary text.
 - `/shell COMMAND` runs a command line once, the same way.
 
 To run a command line and give its output to the model instead, start the input with `!` and a space: see [Shell lines](#shell-lines).
 
 ## Shell lines
 
-Typing `!` and a space at the start of the input (or pasting or recalling a line that starts that way) switches the input to shell mode: the `! ` disappears, the input box takes the theme's warning color, and its label says that the line will run and its output will go to the model. Enter runs the line in your shell (`$SHELL`, or Git Bash on Windows) in the working directory, without a terminal, as the `bash` tool runs commands: the output streams into a card in the transcript, `bash.timeout` applies, and long output is cut to the last 2000 lines or 50 KB, with the full output in a temporary file. The program gets `RHO_SHELL=1`.
+Shell lines work in the TUI and the GUI. Typing `!` and a space at the start of the input (or pasting or recalling a line that starts that way) switches the input to shell mode: the `! ` disappears, the input box takes the theme's warning color, and its label says that the line will run and its output will go to the model. Enter runs the line in your shell (`$SHELL`, or Git Bash on Windows) in the working directory, without a terminal, as the `bash` tool runs commands: the output streams into a card in the transcript, `bash.timeout` applies, and long output is cut to the last 2000 lines or 50 KB, with the full output in a temporary file. The program gets `RHO_SHELL=1`.
 
-The output does not start a turn. It is attached to the next message you send, a prompt, a prompt template or (while the agent works) a steering or follow-up message, and shown above the input until then, so you can run a few commands and then ask about them. Ctrl+X removes the last attachment. A command you stop with Esc is not attached. Opening another session (`/new`, `/resume`, `/fork`) drops what is attached, since it was run for the conversation you left; rewinding or moving in `/tree` keeps it. The session keeps the output in the message, so the model sees it on every later request.
+The output does not start a turn. It is attached to the next message you send, a prompt, a prompt template or (while the agent works) a steering or follow-up message, and shown above the input until then, so you can run a few commands and then ask about them. Ctrl+X removes the last attachment. A command you stop with Esc is not attached. Opening another session (`/new`, `/resume`, `/fork`) drops what is attached, since it was run for the conversation you left, and a line still running then is not attached; rewinding or moving in `/tree` keeps it. When a prompt gets no reply, or a queued message is not sent, its attachments come back with its text. The session keeps the output in the message, so the model sees it on every later request.
 
 - `!cmd` without a space is an ordinary message.
-- Esc stops a running command; otherwise it leaves shell mode and keeps the text as a message. Backspace in an empty shell line also leaves the mode.
+- Esc stops a running command; otherwise it leaves shell mode (or turns a `:` line into a message) and keeps the text as a message. Backspace in an empty shell line also leaves the mode.
 - Up and Down in shell mode go through earlier shell lines only, and in a `:` line through earlier commands only.
 - The line runs without a terminal, so interactive programs belong in `/shell` or a `:` command.
-- Shell lines need no approval: you typed them. Extensions see the output in their `user_message` hook when the message is sent.
+- Shell lines need no approval: you typed them. Extensions see the output in their `user_message` hook when the message is sent, as attachments they cannot change.
 
 ## Approval
 
@@ -166,7 +168,7 @@ The prompt shows the command, path or arguments. Answers: **yes**; **yes for the
 - **Approval is not a sandbox.** An allowed command can do anything you can, and even a harmless-looking `go test` runs code the model just wrote. For untrusted work, run Rho in a container or VM.
 - Rho cannot see what an extension tool does, so it goes by the tool's own read-only flag. `approval.allow_tools` lists extension tools to run without asking.
 - A project's `.rho/config.jsonc` can make `approval.mode` stricter, never looser, and cannot set `approval.allow_tools`.
-- `rho -p` and RPC mode never ask: by default they run every call, as before; `--approval deny` declines the calls that would ask, and the model is told why.
+- `rho -p` and RPC mode never ask: by default they run every call; `--approval deny` declines the calls that would ask, and the model is told why.
 - Each tool result in the session records how it was allowed or declined.
 
 ## Providers
@@ -281,7 +283,7 @@ Each provider lists its models in `models`:
 | `name` | the model name sent to the API (defaults to `id`) |
 | `context_window`, `max_output` | token limits (default 128000 and 16384); local servers often don't report the context window, so set it |
 | `supports_images`, `supports_thinking` | what the model can do |
-| `reasoning_effort` | `low`, `medium` or `high`, for models that support it |
+| `reasoning_effort` | `low`, `medium` or `high`, or `xhigh` and `max` on Anthropic, for models that support it |
 | `pricing` | US dollars per million tokens (`input`, `output`, `cache_read`, `cache_write`), for cost tracking |
 | `tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences` | override the provider's, see below |
 
@@ -289,7 +291,7 @@ Each provider lists its models in `models`:
 
 ## Models without native tool calling
 
-Some models and gateways don't support tool calls. Set `tool_format = "xml"` on the provider (or on individual models) and Rho describes the tools in the prompt, the model calls them by writing XML blocks, and Rho turns those into ordinary tool calls:
+Some models and gateways don't support tool calls. Set `"tool_format": "xml"` on the provider (or on individual models) and Rho describes the tools in the prompt, the model calls them by writing XML blocks, and Rho turns those into ordinary tool calls:
 
 ```jsonc
 {
@@ -344,7 +346,7 @@ One theme colors everything: the TUI, the GUI, syntax highlighting, Markdown, di
 
 ### Your own themes
 
-A theme is a JSONC file in `~/.rho/themes/`, named after the file (`~/.rho/themes/mine.jsonc` is `mine`). It starts from `base` (any theme; `gruvbox-dark` when not set) and changes only what it sets:
+A theme is a JSONC file in `~/.rho/themes/`, named after the file (`~/.rho/themes/mine.jsonc` is `mine`) unless it sets `name`. It starts from `base` (any theme; `gruvbox-dark` when not set) and changes only what it sets:
 
 ```jsonc
 {
@@ -404,5 +406,5 @@ gh pr diff 123 | rho -p --no-project-context --tools read --system-file reviewer
 | `~/.rho/sessions/<directory>/*.jsonl` | sessions (append-only) |
 | `~/.rho/history.jsonl` | prompt history |
 | `~/.rho/trust.json` | approved project extensions |
-| `~/.rho/update.json` | when Rho last looked for a new release, and the latest version it found |
-| `~/.rho/docs/<version>/` | a copy of the built-in docs, examples and skills for the model to read (rewritten when they change; see `rho docs`) |
+| `~/.rho/update.json`, `~/.rho/update-gui.json` | when `rho` (or `rho-gui`) last looked for a new release, and the latest version it found |
+| `~/.rho/docs/<hash>/` | a copy of the built-in docs, examples and skills for the model to read (in a new folder when they change, and older copies are removed; see `rho docs`) |

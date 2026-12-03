@@ -61,7 +61,7 @@ rho --mode rpc --tools read --no-project-context
 | `ui/status` (notification) | `key`, `text` (empty clears) | |
 | `ui/closed` (notification) | `id` (of the `ui/` request), `reason` | |
 
-The `ui/` requests come from extensions. A client without a user interface can answer them with an error (for example "method not found"): Rho then treats a confirm as no and a select or input as cancelled, as in headless mode.
+The `ui/` requests come from extensions, except one: at start Rho asks with `ui/confirm` ("Run project extension NAME?") before running a project extension that has not been approved, and answers `initialize` once extensions have started. A client without a user interface can answer them with an error (for example "method not found"): Rho then treats a confirm as no and a select or input as cancelled, as in headless mode.
 
 When Rho stops waiting for the answer to a `ui/` request, it sends `ui/closed` with that request's `id` and the `reason`, for example `cancelled by the RPC client`, `cancelled by extension guard` or `extension guard stopped`. Close the prompt and do not answer it; an answer that comes anyway is ignored. `ui/closed` comes before the `turn_end` of the turn that withdrew the prompt (Rho waits up to a second for it to be written). To handle every case:
 

@@ -13,6 +13,10 @@ rho-gui -c              # continue the last session in the directory
 rho-gui -m openai/<model-name>  # pick a model
 rho-gui -session FILE   # open a specific session file
 rho-gui -no-extensions
+rho-gui -no-project-context  # ignore the project's .rho directory and AGENTS.md (untrusted checkouts)
+rho-gui -tools read,grep,find,ls  # the built-in tools to offer
+rho-gui -system-file FILE  # replace the system prompt (-append-system-file FILE adds to it)
+rho-gui -version
 ```
 
 Configure models in `~/.rho/config.jsonc` first, as described in the [README](../README.md#quick-start) and [configuration.md](configuration.md). If Rho cannot start (for example because no model is configured yet), the window shows the error with an example configuration for a local llama.cpp server. When there is no config file yet, **Create the config file with this example** writes it and opens the project; otherwise fix the file and press **Try again**.
@@ -65,13 +69,14 @@ The GUI keeps the result of its last check in `~/.rho/update-gui.json`. When the
 
 The window works like the TUI:
 
-- **Enter** sends, **Shift+Enter** or **Alt+Enter** adds a line.
+- **Enter** sends, **Shift+Enter** or **Alt+Enter** adds a line. **↑** and **↓** on the first or last line go through earlier prompts.
 - While the agent works, **Enter** steers it (interrupts after the current tool), **Alt+Enter** queues a follow-up and **Esc** (or the Stop button) cancels.
-- Type `/` for commands: `/model`, `/new`, `/open`, `/resume`, `/rewind`, `/fork`, `/tree`, `/aside`, `/back`, `/compact`, `/context`, `/label`, `/copy`, `/export`, `/theme`, `/config`, `/extensions`, `/reload`, `/help` and `/quit`, plus prompt templates and extension commands. **Tab** completes a command.
+- Type `/` for commands: `/model`, `/new`, `/open`, `/resume`, `/rewind`, `/fork`, `/tree`, `/aside`, `/back`, `/compact`, `/context`, `/label`, `/copy`, `/export`, `/theme`, `/config`, `/extensions`, `/reload`, `/help` and `/quit`, plus prompt templates and extension commands. **Tab** completes a command. Start a message with `//` to send one that begins with a slash.
 - The sidebar lists this project's sessions, newest first; click one to resume it. **New session** is at the top and **Settings** at the bottom. The arrow next to New session hides the sidebar.
 - `@path` attaches a file, as in the TUI; typing `@` completes file names. **Esc** hides a completion.
-- `!` and a space at the start of the message box runs the line in your shell, as in the TUI: the box turns the warning color, **Enter** runs the line, its output shows in a card and goes to the model with your next message (shown above the box until then; **Ctrl+X** or the × removes it). **Esc** stops a running line or leaves the mode. See [Shell lines](configuration.md#shell-lines).
+- `!` and a space at the start of the message box runs the line in your shell, as in the TUI: the box turns the warning color, **Enter** runs the line, its output shows in a card and goes to the model with your next message or prompt template (shown above the box until then; **Ctrl+X** or the × removes it). Opening another session drops it, and a line still running then is not attached. **Esc** stops a running line or leaves the mode. See [Shell lines](configuration.md#shell-lines).
 - `:name` commands (`tui.commands`) run in a terminal, which the GUI does not have: typing `:` lists them, but they run only in the TUI. Start a message with `::` to send one that begins with a colon.
+- Before `bash` commands, edits outside the project and extension tools that are not read-only, an approval card asks first (`approval.mode`): it shows the command, or the diff an edit would make, and the answers yes, yes for the session, no, and no with a reason. The arrow keys and **Enter** choose, **Esc** is no. See [Approval](configuration.md#approval).
 - **Ctrl+F** finds text in the conversation (**Enter** and **Shift+Enter** move between matches). Collapsed tool output is not searched; **Ctrl+O** expands it.
 - Click a tool card's header to expand or collapse it. **Ctrl+O** expands all of them, **Ctrl+T** shows the model's thinking.
 - Code and tool output use a bundled font, JetBrains Mono NL, with Nerd Font icons, so nothing needs installing. Its licences are in the `fonts` folder of the download (in `Rho.app`, `Contents/Resources/fonts`).
@@ -86,15 +91,15 @@ The window works like the TUI:
 - Each field shows, greyed out, the value that applies when the file doesn't set it. **Use the default** (or **Use the global value**) removes it from the file. When the project overrides a global value, the global field says so.
 - A change is saved as soon as you make it, or with **Save** in a provider's or model's form. Only what changed is written, so the file's comments stay, and the open session picks up the change at once. Extensions you turn on or off start or stop on `/reload`.
 - Under **Providers**, each card shows a provider's API, URL, models and where its API key comes from (a variable that is set, or the system keychain). Open one to change it, rename it (its models move with it), remove it, or use **Test connection**, which asks the server which models it offers. **Add a model** can fill itself in from that list; Anthropic's API also gives the context window, output limit and whether the model thinks and reads images. Built-in providers (`openai`, `openrouter`, `gemini`, `anthropic`) only need models; changing their settings overrides the built-in ones, and **Reset to built-in** removes the override.
-- In a project, provider settings are read-only, and so are the shell and the list of built-in tools: a repository can't redirect your API keys or run a program of its choice. A project can add models to a provider and turn tools off.
+- In a project, provider settings are read-only, and so are the shell, the list of built-in tools, `approval.allow_tools` and the update check: a repository can't redirect your API keys, run a program of its choice or silence updates. A project can add models to a provider, turn tools off, make `approval.mode` stricter and lower `bash.max_timeout`.
 - A change Rho would refuse to load (a model ID used twice, a default model that doesn't exist, a provider without a URL) is not saved, and the form says why. If the file changed on disk since the window read it, reload and try again.
 - The API key itself is best kept in the system keychain or in the environment variable the provider names. A provider's form can store the key in the keychain (macOS Keychain, the Secret Service on Linux, Windows Credential Manager): paste it next to **Keychain account** and choose **Store in keychain**, then save the provider. Variables set only in your shell's startup files don't reach programs started from the desktop: set the variable in your desktop session's environment (on Linux, a file in `~/.config/environment.d/`, then log in again), or start `rho-gui` from a terminal. A variable that is set wins over the keychain.
-- **Open the file** opens the config file in your editor, for what the forms don't cover, such as key bindings.
+- **Open the file** opens the config file in your editor, for what the forms don't cover: `tui.commands` and key bindings.
 - When Rho can't start (for example, no model is configured yet), the start-up screen has **Open the settings**; closing them tries to start again.
 
 ## Building from source
 
-You need Go 1.27 or newer and Node.js 22.12 or newer. From the repository root:
+You need Go 1.27.4 or newer and Node.js 22.12 or newer. From the repository root:
 
 ```sh
 cd gui/frontend
@@ -108,10 +113,10 @@ With [Task](https://taskfile.dev), `task build` does this (and builds `rho`) int
 
 The GUI is built with [Wails](https://wails.io) v3 and its pure-Go backend (the `purego` tag), so no C compiler is needed and you can cross-compile with `GOOS` and `GOARCH`. On Windows, add `-ldflags "-H windowsgui"` so no console window opens.
 
-The icons are generated from `gui/build/appicon.svg` with `sh gui/build/icons.sh`. Release builds also run `gui/build/windows/syso.sh`, which adds the icon, a high-DPI manifest and version information to the Windows program, and `gui/build/darwin/bundle.sh` (on macOS), which builds `Rho.app`. A build from source has no version, so it does not look for updates.
+The icons are generated from `gui/build/appicon.svg` with `sh gui/build/icons.sh`. Release builds also run `gui/build/windows/syso.sh`, which adds the icon, a high-DPI manifest and version information to the Windows program, and `gui/build/darwin/bundle.sh` (on macOS), which builds `Rho.app`. A plain `go build` from source has no version, so it does not look for updates; `task install` builds take their version from the commit and do.
 
 The GUI lives in its own Go module (`gui/`), so building or testing the rest of Rho never needs Wails or the webview libraries. See section 18 of the [design spec](rho-spec.md) for how it is put together.
 
 ## Signing macOS releases
 
-See [releasing.md](releasing.md#signing-macos-releases) for the secrets that turn on signing and notarization.
+See `docs/releasing.md` in the repository for the secrets that turn on signing and notarization.

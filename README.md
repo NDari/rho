@@ -44,7 +44,7 @@ This replaces `rho` where it is. If that folder is not writable, the new version
 
 ### With Go
 
-With Go 1.27 or newer:
+With Go 1.27.4 or newer:
 
 ```sh
 go install github.com/NDari/rho/cmd/rho@latest
@@ -120,8 +120,10 @@ See [docs/configuration.md](docs/configuration.md) for all settings.
 - **Desktop GUI** (`rho-gui`, early, a separate download): the same sessions and commands in a desktop window. See [docs/gui.md](docs/gui.md).
 - **Providers:** any OpenAI-compatible Chat Completions endpoint (OpenAI, llama.cpp, Ollama, LM Studio, vLLM, OpenRouter, Gemini), plus the OpenAI Responses API and the Anthropic Messages API.
 - **XML tool calling** for models and gateways without native tool calls, plus per-provider rate limits. See [docs/configuration.md](docs/configuration.md#models-without-native-tool-calling).
-- **Tools:** `read`, `write`, `edit` (exact replacement, line endings preserved) and `bash` (process tree killed on cancel), plus read-only `grep`, `find` and `ls` that respect `.gitignore`. Choose them with `--tools` or the `[tools]` config; see [docs/configuration.md](docs/configuration.md#tools).
+- **Tools:** `read`, `write`, `edit` (exact replacement, line endings preserved) and `bash` (process tree killed on cancel), plus read-only `grep`, `find` and `ls` that respect `.gitignore`. Choose them with `--tools` or the `tools` config key; see [docs/configuration.md](docs/configuration.md#tools).
 - **Session tree:** sessions are append-only JSONL. Continue, resume, rewind, fork, browse every branch with `/tree`, or start a read-only side conversation with `/aside`.
+- **Approval:** Rho asks before every `bash` command, edits outside the project and extension tools that are not read-only (`approval.mode`). See [docs/configuration.md](docs/configuration.md#approval).
+- **Shell lines and commands:** `! cmd` runs a command line and attaches its output to your next message; `:name` runs a program you define in `tui.commands` (a pager, `tig`) in the terminal; `/shell` opens a shell. See [docs/configuration.md](docs/configuration.md#shell-lines).
 - **Steering:** while the agent works, Enter interrupts after the current tool and Alt+Enter queues a follow-up.
 - **Automatic compaction** when the context window fills up.
 - **Transparent context:** `AGENTS.md`, `SYSTEM.md`, skills and prompt templates, with `/context` to see exactly what the model receives.
@@ -135,6 +137,8 @@ See [docs/configuration.md](docs/configuration.md) for all settings.
 | Shift+Enter, Alt+Enter, Ctrl+J | new line (Alt+Enter while working: queue a follow-up) |
 | Esc | cancel the current turn |
 | Ctrl+C | cancel, clear the input, or press twice to quit |
+| Ctrl+D | quit (on empty input) |
+| Ctrl+X | remove the last attached shell-line output |
 | Ctrl+O | expand tool output and diffs |
 | Ctrl+T | show thinking |
 | Ctrl+F | search the transcript |
@@ -145,8 +149,8 @@ Type `/help` for all commands.
 
 ## Security
 
-Rho does not sandbox anything. The model's tools and any extensions run with your user permissions. Use a container or VM for untrusted work. Project-level extensions need your approval (and re-approval when they change), and project config cannot change API endpoints or keys. Instruction files such as `AGENTS.md` load without approval; on a checkout you don't trust, use `--no-project-context` (and `--tools read` for a read-only run).
+Rho does not sandbox anything. The model's tools and any extensions run with your user permissions. By default Rho asks before every `bash` command, edits outside the project and extension tools that are not read-only, but approval is a pause, not a boundary: an allowed command can do anything you can. Use a container or VM for untrusted work. Project-level extensions need your approval (and re-approval when they change). A project config cannot change providers, API endpoints or keys, the shell, enabled tools, `tui.commands` or the update check, and can only make approval stricter; see [docs/configuration.md](docs/configuration.md). Instruction files such as `AGENTS.md` load without approval; on a checkout you don't trust, use `--no-project-context` (and `--tools read` for a read-only run).
 
 ## License
 
-MIT
+MIT. Release archives include `THIRD_PARTY_LICENSES.txt` with the licences of the dependencies, and each release has SPDX SBOMs.
