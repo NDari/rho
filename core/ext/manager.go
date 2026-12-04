@@ -1255,12 +1255,13 @@ func (m *Manager) hooked(ctx context.Context, hook string) []*Extension {
 }
 
 // settle returns e's status, first waiting for the handling of an exit
-// that has happened but is not recorded yet.
+// that has happened but is not over yet. That waits even when the status
+// already says failed, since a restart is only registered after that.
 func (e *Extension) settle(ctx context.Context) string {
 	e.mu.Lock()
 	status, conn, exited := e.Status, e.conn, e.exited
 	e.mu.Unlock()
-	if status != StatusRunning || conn == nil || exited == nil {
+	if conn == nil || exited == nil {
 		return status
 	}
 	select {
@@ -1504,22 +1505,7 @@ func (t *extTool) Spec() provider.ToolSpec {
 func (t *extTool) ReadOnly() bool { return t.info.ReadOnly }
 
 func (t *extTool) Execute(ctx context.Context, _ *tools.Env, args json.RawMessage, progress func(string)) tools.Result {
-	t.ext.mu.Lock()
-	running, conn, exited := t.ext.Status == StatusRunning, t.ext.conn, t.ext.exited
-	t.ext.mu.Unlock()
-	if running && conn != nil && exited != nil {
-		select {
-		case <-conn.Done():
-			// The process died and the exit is being handled.
-			select {
-			case <-exited:
-			case <-ctx.Done():
-			}
-			running = false
-		default:
-		}
-	}
-	if !running {
+	if t.ext.settle(ctx) != StatusRunning {
 		fresh := t.m.awaitRestart(ctx, t.ext, t.info.Name)
 		if fresh == nil {
 			return tools.Result{Content: []provider.Block{provider.Text("extension " + t.ext.Name + " is not running")}, IsError: true}
