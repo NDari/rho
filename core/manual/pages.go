@@ -134,21 +134,16 @@ type userCommand struct {
 }
 
 func userCommands(s Source) []userCommand {
-	tui, _ := s.View.Effective["tui"].(map[string]any)
-	cmds, _ := tui["commands"].(map[string]any)
 	var out []userCommand
-	for name, v := range cmds {
-		c, _ := v.(map[string]any)
-		run, _ := c["run"].(string)
-		desc, _ := c["description"].(string)
-		pause := true
-		if p, ok := c["pause"].(bool); ok {
-			pause = p
+	for name, c := range s.UserCommands {
+		if c.Run == "" {
+			continue // ignored, with a warning at start
 		}
+		desc := c.Description
 		if desc == "" {
-			desc = run
+			desc = c.Run
 		}
-		out = append(out, userCommand{name, desc, run, pause})
+		out = append(out, userCommand{name, desc, c.Run, c.Pause == nil || *c.Pause})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

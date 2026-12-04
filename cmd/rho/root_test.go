@@ -427,9 +427,13 @@ func TestDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tp := range docs.Topics {
-		if !strings.Contains(stdout, "  "+tp.Name) || !strings.Contains(stdout, tp.Summary) {
-			t.Errorf("list has no topic %s", tp.Name)
+	man, err := docsManual()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range man.Pages {
+		if !strings.Contains(stdout, "  "+p.Name) || !strings.Contains(stdout, p.Summary) {
+			t.Errorf("list has no page %s", p.Name)
 		}
 	}
 	if ex := docs.Examples(); len(ex) == 0 || !strings.Contains(stdout, "  "+ex[0]+"\n") {
@@ -446,7 +450,18 @@ func TestDocs(t *testing.T) {
 	if stdout, _, err = execute("docs", "configuration"); err != nil || stdout != string(want) {
 		t.Errorf("docs configuration: %v, output matches %v", err, stdout == string(want))
 	}
-	if _, _, err := execute("docs", "no-such-topic"); err == nil || !strings.Contains(err.Error(), "no document") {
+	if stdout, _, err = execute("docs", "tree"); err != nil || !strings.HasPrefix(stdout, "## /tree\n") || strings.Contains(stdout, "## /aside") {
+		t.Errorf("docs tree: %v\n%s", err, stdout)
+	}
+	if stdout, _, err = execute("docs", "settings"); err != nil || !strings.Contains(stdout, "### `bash.timeout`") {
+		t.Errorf("docs settings: %v\n%s", err, stdout)
+	}
+	ex := docs.Examples()[0]
+	want, _ = docs.Read(ex)
+	if stdout, _, err = execute("docs", ex); err != nil || stdout != string(want) {
+		t.Errorf("docs %s: %v, output matches %v", ex, err, stdout == string(want))
+	}
+	if _, _, err := execute("docs", "no-such-topic"); err == nil || !strings.Contains(err.Error(), `no page, topic or file "no-such-topic"`) {
 		t.Errorf("unknown topic: %v", err)
 	}
 	if _, _, err := execute("docs", "a", "b"); err == nil {

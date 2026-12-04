@@ -239,7 +239,7 @@ func TestSlashPrefix(t *testing.T) {
 	}})
 	m.input.SetValue("/nosuch thing")
 	m.submit(false)
-	if want := "error: unknown command /nosuch (see /help)"; lastNotice(m) != want {
+	if want := "error: unknown command /nosuch (see /docs)"; lastNotice(m) != want {
 		t.Errorf("notice = %q, want %q", lastNotice(m), want)
 	}
 	if m.busy {
@@ -478,17 +478,18 @@ func TestHistory_DedupAndLimit(t *testing.T) {
 // that runs a command.
 func TestCompletionKeys(t *testing.T) {
 	m, _ := newTestModel(t)
-	typeText(m, "/he")
-	if m.comp == nil || m.comp.items[0].title != "/help" {
+	typeText(m, "/do")
+	if m.comp == nil || m.comp.items[0].title != "/docs" {
 		t.Fatalf("completion = %+v", m.comp)
 	}
 	m.handleKey(press("enter"))
 	if m.comp != nil || m.input.Value() != "" {
 		t.Errorf("after enter: comp = %+v, input = %q", m.comp, m.input.Value())
 	}
-	if ti, ok := m.items[len(m.items)-1].(*textItem); !ok || ti.title != "Rho help" {
-		t.Errorf("enter on /help did not run it: %+v", m.items[len(m.items)-1])
+	if m.docs == nil {
+		t.Error("enter on /docs did not run it")
 	}
+	m.handleKey(press("esc"))
 
 	// Tab fills in the command and leaves it to finish.
 	m.input.Reset()

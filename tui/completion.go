@@ -16,7 +16,7 @@ type completion struct {
 	token  string // the text being completed (including / or @)
 }
 
-// commandInfo describes a slash command for completion and /help.
+// commandInfo describes a slash command for completion and /docs.
 type commandInfo struct {
 	name string
 	desc string

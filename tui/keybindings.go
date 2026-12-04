@@ -8,7 +8,7 @@ type keyGroup struct {
 	keys  [][2]string // key, what it does
 }
 
-// keyBindings lists the TUI's fixed key bindings, for /keybindings. Keep
+// keyBindings lists the TUI's fixed key bindings, for the docs' Keys page. Keep
 // in sync with handleKey, handleSearchKey, picker.update and the dialogs.
 var keyBindings = []keyGroup{
 	{"Editor", [][2]string{
@@ -62,6 +62,15 @@ var keyBindings = []keyGroup{
 		{"tab", "details (/extensions)"},
 		{"ctrl+l", "label the entry (/tree)"},
 		{"esc, ctrl+c", "close"},
+	}},
+	{"Docs (/docs)", [][2]string{
+		{"↑ / ↓, j / k, mouse wheel", "scroll"},
+		{"pgup / pgdown, space / b", "scroll a page"},
+		{"home / end", "top / bottom of the page"},
+		{"tab / shift+tab, ] / [", "next / previous page"},
+		{"ctrl+p, g", "go to a page or heading"},
+		{"ctrl+f, /", "search every page; enter / shift+enter next / previous match, esc closes the search"},
+		{"esc, q", "back to the session"},
 	}},
 	{"Questions from extensions", [][2]string{
 		{"y, enter / n, esc", "yes / no"},

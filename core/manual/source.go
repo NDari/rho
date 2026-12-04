@@ -66,6 +66,8 @@ type Source struct {
 	Model     string
 	Templates []prompt.Template
 	Skills    []prompt.Skill
+	// UserCommands are the : commands of tui.commands.
+	UserCommands map[string]config.Command
 	// Running is set when the source is a running Rho: its tools and
 	// extensions are known.
 	Running bool
@@ -80,13 +82,14 @@ type Source struct {
 // FromApp describes a running Rho.
 func FromApp(a *app.App, f Frontend) Source {
 	s := Source{
-		Frontend:  f,
-		Paths:     a.Paths,
-		View:      config.LoadView(a.Paths),
-		Model:     a.Agent.Model().ID,
-		Templates: a.Templates,
-		Skills:    a.Skills,
-		Running:   true,
+		Frontend:     f,
+		Paths:        a.Paths,
+		View:         config.LoadView(a.Paths),
+		Model:        a.Agent.Model().ID,
+		Templates:    a.Templates,
+		Skills:       a.Skills,
+		UserCommands: a.Config.TUI.Commands,
+		Running:      true,
 	}
 	owner := map[string]string{}
 	if a.Ext == nil {
@@ -138,6 +141,7 @@ func FromPaths(p config.Paths, f Frontend) Source {
 	s.Skills, w = prompt.LoadSkills(p)
 	s.Warnings = append(s.Warnings, w...)
 	if cfg, _, err := config.Load(p); err == nil {
+		s.UserCommands = cfg.TUI.Commands
 		if ts, _, err := tools.Select(cfg.Tools.Enabled, cfg.Tools.Disabled); err == nil {
 			for _, t := range ts {
 				spec := t.Spec()

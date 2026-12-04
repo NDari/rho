@@ -254,8 +254,8 @@ func commandsFromBlocks(blocks []provider.Block) []app.CommandOutput {
 	return app.UserMessageParts(provider.Message{Role: provider.RoleUser, Content: blocks}).Commands
 }
 
-// userCommandList lists the commands of tui.commands, for ":" completion
-// and /help.
+// userCommandList lists the commands of tui.commands, for ":"
+// completion.
 func (m *Model) userCommandList() []commandInfo {
 	var cmds []commandInfo
 	for n, c := range m.commands {

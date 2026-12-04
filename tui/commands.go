@@ -37,7 +37,7 @@ var builtinCommands = []commandInfo{
 	{"reload", "restart extensions and reload context files"},
 	{"shell", "open a shell in the working directory (exit to return), or run a command [command]"},
 	{"keybindings", "list the key bindings"},
-	{"help", "show keys and commands"},
+	{"docs", "browse and search the docs [topic]"},
 	{"quit", "exit Rho"},
 }
 
@@ -119,10 +119,10 @@ func (m *Model) runCommand(line string) tea.Cmd {
 	switch name {
 	case "quit", "exit", "q":
 		return m.quit()
-	case "help":
-		m.addItem(&textItem{title: "Rho help", body: m.helpText(), md: true})
+	case "docs", "help":
+		m.openDocs(args)
 	case "keybindings", "keys":
-		m.addItem(&textItem{title: "Key bindings", body: keyBindingsText(), md: true})
+		m.openDocs("keys")
 	case "model":
 		if !idle() {
 			return nil
@@ -281,7 +281,7 @@ func (m *Model) runCommand(line string) tea.Cmd {
 				}
 			}
 		}
-		m.notice("error", "unknown command /"+name+" (see /help)")
+		m.notice("error", "unknown command /"+name+" (see /docs)")
 	}
 	return nil
 }
@@ -535,34 +535,4 @@ func (m *Model) contextReport() {
 		b.WriteString("\n")
 	}
 	m.addItem(&textItem{title: "Context", body: b.String(), md: true})
-}
-
-func (m *Model) helpText() string {
-	var b strings.Builder
-	b.WriteString(`**Keys**
-
-- enter: send · shift+enter, alt+enter, ctrl+j: new line
-- while working: enter steers (interrupts after the current tool), alt+enter queues a follow-up, esc cancels
-- ctrl+c: cancel / clear input / press twice to quit · ctrl+d on empty input: quit
-- ctrl+o: expand tool output and diffs · ctrl+t: show thinking
-- ctrl+f: search the transcript · pgup/pgdown, shift+↑/↓, mouse wheel: scroll · ctrl+end: follow
-- ↑/↓ on the first/last line: prompt history · tab: accept completion
-- @path attaches a file · start a message with // to send a literal slash
-- ! and a space at the start runs a shell command; its output goes to the model with your next message (esc leaves, ctrl+x removes the last output)
-- :name runs one of your commands (tui.commands) · start a message with :: to send a literal colon
-- Drag with the mouse to select text and copy it, or click in the input to move the cursor; shift+drag uses the terminal's own selection (or use /copy)
-
-**Commands**
-
-`)
-	for _, c := range m.commandList() {
-		fmt.Fprintf(&b, "- /%s: %s\n", c.name, c.desc)
-	}
-	if cmds := m.userCommandList(); len(cmds) > 0 {
-		b.WriteString("\n**Your commands** (tui.commands)\n\n")
-		for _, c := range cmds {
-			fmt.Fprintf(&b, "- :%s: %s\n", c.name, c.desc)
-		}
-	}
-	return b.String()
 }

@@ -132,7 +132,7 @@ For example, to also offer the search tools in normal sessions:
 - `run` is the command line. It runs in your shell (`$SHELL`, or Git Bash on Windows), in the working directory, so it uses your shell's syntax.
 - `$ARGS` is replaced by the arguments as you typed them, and `$1`, `$2`… (or `${1}`…) by each one, quotes included, so `:grep "two words"` searches for the phrase. Without placeholders, the arguments go at the end: `:diff main` runs `git diff main`. The replacing happens before the shell sees the line, so a program that uses `$1` itself (an `awk` script, say) belongs in a script file.
 - Rho waits for a key after the program exits, so you can read its output. Set `"pause": false` for interactive programs that you quit yourself.
-- `description` is shown in completion and `/help`; without one, the command line is.
+- `description` is shown in completion and `/docs`; without one, the command line is.
 - A name starts with a letter and has no spaces. A name that doesn't, or a command without `run`, gets a warning at start and is ignored. Names can be the same as slash commands: `:model` and `/model` are different commands.
 - `:name` counts only at the start of the input. A name that is not one of your commands gives an error and nothing is sent. To send a message that starts with a colon and a letter, start it with `::` or press Esc, which turns the line into an ordinary message; in the middle of a message, `:diff` is ordinary text.
 - `/shell COMMAND` runs a command line once, the same way.

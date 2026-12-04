@@ -111,13 +111,12 @@ func TestCommandsWaitForIdle(t *testing.T) {
 func TestCommandsWhileBusy(t *testing.T) {
 	m, _ := newTestModel(t)
 	m.busy = true
-	m.runCommand("/help")
-	if ti := lastText(m); ti == nil || ti.title != "Rho help" {
-		t.Errorf("/help: %+v", ti)
-	}
-	m.runCommand("/keys")
-	if ti := lastText(m); ti == nil || ti.title != "Key bindings" || ti.body != keyBindingsText() {
-		t.Errorf("/keys: %+v", ti)
+	for _, c := range []struct{ line, page string }{{"/help", "overview"}, {"/docs", "overview"}, {"/keys", "keys"}, {"/keybindings", "keys"}} {
+		m.runCommand(c.line)
+		if m.docs == nil || m.docs.man.Pages[m.docs.page].Name != c.page {
+			t.Errorf("%s: docs %+v", c.line, m.docs)
+		}
+		m.docs = nil
 	}
 	m.runCommand("/context")
 	if ti := lastText(m); ti == nil || ti.title != "Context" {
@@ -134,29 +133,37 @@ func TestQuitCommands(t *testing.T) {
 	}
 }
 
-// TestHelpListsCommands checks that /help lists every command, including
-// prompt templates and extension commands, in name order.
-func TestHelpListsCommands(t *testing.T) {
+// TestDocsListCommands checks that the docs' Overview page lists every
+// command, including prompt templates, in name order, and that /help is
+// not offered in completion.
+func TestDocsListCommands(t *testing.T) {
 	m, _ := newTestModel(t)
 	m.app.Templates = []prompt.Template{{Name: "review", Description: "review a file"}}
-	m.ext = &fakeExt{cmds: []ExtensionCommand{{Name: "lint", Description: "run the linter (tools)"}}}
-	help := m.helpText()
-	_, list, ok := strings.Cut(help, "**Commands**\n\n")
+	m.app.Config.TUI.Commands = map[string]config.Command{"diff": {Run: "git diff", Description: "show the diff"}, "log": {Run: "tig"}}
+	m.runCommand("/docs")
+	body := m.docs.man.Pages[0].Body
+	_, list, ok := strings.Cut(body, "## Commands\n\n| Command | What it does |\n|---|---|\n")
 	if !ok {
-		t.Fatalf("no command list:\n%s", help)
+		t.Fatalf("no command list:\n%s", body)
 	}
+	list, _, _ = strings.Cut(list, "\n\n")
 	var names []string
-	for _, l := range strings.Split(strings.TrimSpace(list), "\n") {
-		name, _, _ := strings.Cut(l, ":")
+	for _, l := range strings.Split(list, "\n") {
+		name, _, _ := strings.Cut(strings.TrimPrefix(l, "| "), " ")
 		names = append(names, name)
 	}
-	want := "- /aside,- /back,- /clear,- /compact,- /config,- /context,- /copy,- /export,- /extensions,- /fork,- /help,- /keybindings,- /label,- /lint,- /model,- /new,- /quit,- /reload,- /resume,- /review,- /rewind,- /shell,- /theme,- /tree"
+	want := "/aside,/back,/clear,/compact,/config,/context,/copy,/docs,/export,/extensions,/fork,/keybindings,/label,/model,/new,/quit,/reload,/resume,/review,/rewind,/shell,/theme,/tree"
 	if got := strings.Join(names, ","); got != want {
 		t.Errorf("commands = %s\nwant       %s", got, want)
 	}
-	for _, line := range []string{"- /review: review a file\n", "- /lint: run the linter (tools)\n", "- /quit: exit Rho\n"} {
-		if !strings.Contains(help, line) {
-			t.Errorf("help lacks %q", line)
+	for _, line := range []string{"| /review | review a file (prompt template) |", "| /quit | exit Rho |", "| :diff | show the diff |", "| :log | tig |"} {
+		if !strings.Contains(body, line) {
+			t.Errorf("overview lacks %q", line)
+		}
+	}
+	for _, c := range m.commandList() {
+		if c.name == "help" {
+			t.Error("/help is offered in completion")
 		}
 	}
 }
@@ -229,7 +236,7 @@ func TestExtensionCommand(t *testing.T) {
 	}
 	// Unknown names still say so with extensions on.
 	runCmd(m, "/lin")
-	if got := lastNotice(m); got != "error: unknown command /lin (see /help)" {
+	if got := lastNotice(m); got != "error: unknown command /lin (see /docs)" {
 		t.Errorf("notice = %q", got)
 	}
 }

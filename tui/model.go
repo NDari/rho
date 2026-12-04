@@ -109,6 +109,7 @@ type Model struct {
 	picker     *picker
 	dlg        *dialog
 	search     *searchState
+	docs       *docsView
 	quitArmed  time.Time
 	flash      string
 	flashUntil time.Time
@@ -336,9 +337,21 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.waitUIRequest()
 
 	case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
+		if m.docs != nil {
+			return m, nil
+		}
 		return m, m.handleMouse(msg.(tea.MouseMsg))
 
 	case tea.MouseWheelMsg:
+		if m.docs != nil && m.picker == nil {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				m.docsScroll(-3)
+			case tea.MouseWheelDown:
+				m.docsScroll(3)
+			}
+			return m, nil
+		}
 		switch msg.Button {
 		case tea.MouseWheelUp:
 			m.scroll(-3)
@@ -414,6 +427,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.dirty = true
 		}
 		return cmd
+	}
+	if m.docs != nil {
+		return m.handleDocsKey(msg)
 	}
 	if m.search != nil {
 		return m.handleSearchKey(msg)
@@ -978,6 +994,10 @@ func (m *Model) View() tea.View {
 		v.ForegroundColor = c(m.theme.Text)
 	}
 	if m.width == 0 {
+		return v
+	}
+	if m.docs != nil && m.dlg == nil {
+		v.SetContent(strings.Join(m.docsScreen(), "\n"))
 		return v
 	}
 	if m.dirty {

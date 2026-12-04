@@ -7,7 +7,7 @@ There are two kinds:
 - **Go source extensions:** a `.go` file, or a directory of `.go` files, run by Rho's built-in interpreter (`rho ext-host`, based on Yaegi). No Go toolchain is needed.
 - **Executable extensions:** any program, described by a `rho-extension.jsonc` manifest. The program's runtime (Python, Node, a compiled binary...) is the extension's own dependency.
 
-**Letting the model write them.** This guide, the configuration, RPC and GUI guides, the spec and the examples are built into `rho`: `rho docs` lists them and `rho docs extensions` prints this one. Rho also installs them in `~/.rho/docs/<hash>/` (a new folder when they change) and offers the model a built-in `rho-extensions` skill that points there, so asking Rho to "write an extension that..." works without anything else. A skill of your own named `rho-extensions` replaces the built-in one.
+**Letting the model write them.** This guide, the configuration, RPC and GUI guides, the spec and the examples are built into `rho`: `rho docs` lists them and `rho docs extensions` prints this one (`/docs` shows them inside Rho, with search). Rho also installs them in `~/.rho/docs/<hash>/` (a new folder when they change) and offers the model a built-in `rho-extensions` skill that points there, so asking Rho to "write an extension that..." works without anything else. A skill of your own named `rho-extensions` replaces the built-in one.
 
 ## Where extensions live
 

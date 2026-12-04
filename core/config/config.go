@@ -231,7 +231,7 @@ type Command struct {
 	// ${1}… are replaced by the arguments as typed; without them, the
 	// arguments go at the end.
 	Run string `json:"run"`
-	// Description is shown in completion and /help.
+	// Description is shown in completion and /docs.
 	Description string `json:"description"`
 	// Pause waits for a key after the program exits, so its output can be
 	// read (default true). Interactive programs don't need it.

@@ -9,7 +9,7 @@ Besides the built-in commands below there are:
 - **Your commands (`:name`):** `tui.commands` in the global config adds commands that run a program in the terminal, such as `:diff`. They run in the TUI only. See the Commands section of the configuration guide.
 - **Shell lines:** `!` and a space at the start of the input runs the line in your shell, and its output goes to the model with your next message.
 
-The Docs viewer lists the templates, extension commands and your commands that are available in this project, with their descriptions.
+`/docs commands` (or `rho docs commands`) also lists the prompt templates, extension commands and your commands available here, with their descriptions.
 
 Most commands that change the conversation wait until the agent is idle: press Esc to cancel a turn first.
 

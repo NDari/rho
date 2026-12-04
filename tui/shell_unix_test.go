@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-
-	"github.com/NDari/rho/core/config"
 )
 
 // fakeShell writes an executable shell script and returns its path.
@@ -188,19 +186,5 @@ func TestCommandPause(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("still waiting after a key was pressed")
-	}
-}
-
-func TestUserCommandInHelp(t *testing.T) {
-	m := newEditorModel(t)
-	m.commands, _ = userCommands(map[string]config.Command{
-		"diff": {Run: "git diff", Description: "show the diff"},
-		"log":  {Run: "tig"},
-	})
-	help := m.helpText()
-	for _, line := range []string{"- :diff: show the diff\n", "- :log: run tig\n"} {
-		if !strings.Contains(help, line) {
-			t.Errorf("help lacks %q", line)
-		}
 	}
 }

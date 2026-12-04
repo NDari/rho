@@ -103,7 +103,7 @@ rho -p "summarize README.md"          # print mode: one turn, print the answer
 git diff | rho -p "review this diff"  # piped input is added to the prompt
 rho -p --json "list the TODOs" > events.jsonl  # stream events as JSON lines, ending with a result line
 rho -p --max-steps 20 "fix the lint errors"     # stop with exit status 1 after 20 model responses
-rho docs                  # list the built-in docs and examples; rho docs extensions prints the extension guide
+rho docs                  # list the docs pages and examples; rho docs settings prints every config key, rho docs tree one section
 rho --mode rpc            # let another program drive Rho with JSON-RPC on stdin/stdout (docs/rpc.md)
 rho export                # save the latest session here as an HTML page (also /export in the TUI and GUI)
 rho key set openrouter    # store an API key in the system keychain (use it with "api_key_keyring")
@@ -145,7 +145,7 @@ See [docs/configuration.md](docs/configuration.md) for all settings.
 | Ctrl+G | edit the input in `$VISUAL` or `$EDITOR` (GUI editors need a wait flag, e.g. `code --wait`) |
 | PgUp/PgDn, mouse wheel | scroll |
 
-Type `/help` for all commands.
+Type `/docs` to browse and search the docs inside Rho: every command, key and setting, your models, tools and extensions, and the guides.
 
 ## Security
 
