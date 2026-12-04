@@ -29,6 +29,7 @@ type Topic struct {
 
 // Topics are the documents, in the order `rho docs` lists them.
 var Topics = []Topic{
+	{"commands", "docs/commands.md", "the built-in slash commands"},
 	{"extensions", "docs/extensions.md", "writing extensions: tools, commands, hooks and the protocol"},
 	{"configuration", "docs/configuration.md", "config.jsonc, tool selection, and the files Rho reads"},
 	{"rpc", "docs/rpc.md", "driving Rho from another program (rho --mode rpc)"},
