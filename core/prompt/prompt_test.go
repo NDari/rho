@@ -104,11 +104,11 @@ func TestSkillsAndTemplates(t *testing.T) {
 	write(t, filepath.Join(p.ProjectDir, "skills", "bad", "SKILL.md"), "---\nname: bad\n---\nno description")
 	write(t, filepath.Join(p.ProjectDir, "prompts", "review.md"), "---\ndescription: Review code\n---\nReview $1 focusing on $2. All: $ARGS")
 	skills, warnings := LoadSkills(p)
-	if len(skills) != 2 || skills[0].Name != "pdf" || skills[1].Name != "rho-extensions" || len(warnings) != 1 {
+	if len(skills) != 3 || skills[0].Name != "pdf" || skills[1].Name != "rho-extensions" || skills[2].Name != "rho-usage" || len(warnings) != 1 {
 		t.Errorf("skills=%+v warnings=%v", skills, warnings)
 	}
 	write(t, filepath.Join(p.Home, "skills", "rho-extensions", "SKILL.md"), "---\nname: rho-extensions\ndescription: mine\n---\nBody")
-	if skills, _ := LoadSkills(p); len(skills) != 2 || skills[1].Description != "mine" {
+	if skills, _ := LoadSkills(p); len(skills) != 3 || skills[1].Description != "mine" {
 		t.Errorf("a global skill should override the built-in one: %+v", skills)
 	}
 	tpls, _ := LoadTemplates(p)
@@ -316,7 +316,7 @@ func TestLoadSkillsDirectories(t *testing.T) {
 	for _, s := range skills {
 		got = append(got, s.Name)
 	}
-	if strings.Join(got, " ") != "b proj rho-extensions" {
+	if strings.Join(got, " ") != "b proj rho-extensions rho-usage" {
 		t.Fatalf("skills = %+v", skills)
 	}
 	if want := (Skill{Name: "b", Description: "Bee", Path: filepath.Join(global, "b", "SKILL.md")}); skills[0] != want {
@@ -329,7 +329,7 @@ func TestLoadSkillsDirectories(t *testing.T) {
 	// Project skills load without a global skills directory.
 	p = testPaths(t)
 	write(t, filepath.Join(p.ProjectDir, "skills", "p", "SKILL.md"), "---\nname: proj\ndescription: Project skill\n---\nBody")
-	if skills, _ := LoadSkills(p); len(skills) != 2 || skills[0].Name != "proj" {
+	if skills, _ := LoadSkills(p); len(skills) != 3 || skills[0].Name != "proj" {
 		t.Errorf("project skills without global ones = %+v", skills)
 	}
 }

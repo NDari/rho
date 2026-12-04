@@ -38,7 +38,7 @@ func TestInstall(t *testing.T) {
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Error("an older copy was not removed")
 	}
-	for _, rel := range []string{"extensions.md", "configuration.md", "rho-spec.md", "examples/extensions/guard.go", "skills/rho-extensions/SKILL.md"} {
+	for _, rel := range []string{"extensions.md", "configuration.md", "rho-spec.md", "examples/extensions/guard.go", "skills/rho-extensions/SKILL.md", "skills/rho-usage/SKILL.md", "commands.md"} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("%s not installed: %v", rel, err)
 		}
