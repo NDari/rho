@@ -156,7 +156,7 @@ func TestDocsListCommands(t *testing.T) {
 	if got := strings.Join(names, ","); got != want {
 		t.Errorf("commands = %s\nwant       %s", got, want)
 	}
-	for _, line := range []string{"| /review | review a file (prompt template) |", "| /quit | exit Rho |", "| :diff | show the diff |", "| :log | tig |"} {
+	for _, line := range []string{"| /review | review a file (prompt template) |", "| /quit | exit Rho |", "| :diff | show the diff |", "| :log | run tig |"} {
 		if !strings.Contains(body, line) {
 			t.Errorf("overview lacks %q", line)
 		}

@@ -141,7 +141,7 @@ func userCommands(s Source) []userCommand {
 		}
 		desc := c.Description
 		if desc == "" {
-			desc = c.Run
+			desc = "run " + c.Run
 		}
 		out = append(out, userCommand{name, desc, c.Run, c.Pause == nil || *c.Pause})
 	}

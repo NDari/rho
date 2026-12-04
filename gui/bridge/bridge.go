@@ -23,6 +23,7 @@ import (
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/events"
 	"github.com/NDari/rho/core/ext"
+	"github.com/NDari/rho/core/manual"
 	"github.com/NDari/rho/core/prompt"
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/session"
@@ -475,6 +476,41 @@ type Command struct {
 	Description string `json:"description"`
 	// Source is "template" or the extension's name.
 	Source string `json:"source"`
+}
+
+// DocsFrontend is what the GUI adds to the docs: its keys and built-in
+// commands.
+type DocsFrontend struct {
+	Intro    string    `json:"intro"`
+	Quick    string    `json:"quick"`
+	Keys     string    `json:"keys"`
+	Commands []Command `json:"commands"`
+}
+
+// DocsView is the manual, opened at a page and possibly a heading.
+type DocsView struct {
+	Pages   []manual.Page `json:"pages"`
+	Page    int           `json:"page"`
+	Heading string        `json:"heading,omitempty"`
+}
+
+// Docs builds the docs for /docs, opened at a topic (a page, or the
+// section with that heading) when one is given.
+func (b *Bridge) Docs(f DocsFrontend, topic string) (DocsView, error) {
+	mf := manual.Frontend{Name: "GUI", Intro: f.Intro, Quick: f.Quick, Keys: f.Keys}
+	for _, c := range f.Commands {
+		mf.Commands = append(mf.Commands, manual.Command{Name: c.Name, Description: c.Description})
+	}
+	man := manual.Build(manual.FromApp(b.core(), mf))
+	v := DocsView{Pages: man.Pages}
+	if topic = strings.TrimSpace(topic); topic != "" {
+		t, ok := man.Find(topic)
+		if !ok {
+			return v, fmt.Errorf("nothing in the docs about %q; pages: %s", topic, strings.Join(man.Names(), ", "))
+		}
+		v.Page, v.Heading = t.Page, t.Heading
+	}
+	return v, nil
 }
 
 // Commands lists the prompt template and extension commands.

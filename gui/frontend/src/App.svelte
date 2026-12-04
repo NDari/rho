@@ -2,7 +2,7 @@
   import { onMount, tick } from "svelte";
   import { Application, Browser, Events } from "@wailsio/runtime";
   import { Bridge } from "../bindings/github.com/NDari/rho/gui/bridge";
-  import type { Command, StartupInfo, Themes } from "../bindings/github.com/NDari/rho/gui/bridge";
+  import type { Command, DocsView, StartupInfo, Themes } from "../bindings/github.com/NDari/rho/gui/bridge";
   import { store } from "./lib/store.svelte";
   import type { CoreEvent } from "./lib/types";
   import { humanBytes, humanTokens, oneLine, setHome, shortenHome, time } from "./lib/format";
@@ -14,6 +14,7 @@
   import SearchBar from "./components/SearchBar.svelte";
   import Setup from "./components/Setup.svelte";
   import Settings from "./components/Settings.svelte";
+  import Docs from "./components/Docs.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import UpdatePrompt from "./components/UpdatePrompt.svelte";
 
@@ -58,7 +59,7 @@
     { name: "config", description: "open the settings, or set one [key value]" },
     { name: "extensions", description: "list extensions and turn them on or off" },
     { name: "reload", description: "restart extensions and reload context files" },
-    { name: "help", description: "show keys and commands" },
+    { name: "docs", description: "browse and search the docs [topic]" },
     { name: "quit", description: "exit Rho" },
   ];
 
@@ -87,6 +88,7 @@
   let update = $state("");
   let searchBar: ReturnType<typeof SearchBar> | undefined = $state();
   let settingsOpen = $state(false);
+  let docsView: DocsView | null = $state(null);
 
   // The sidebar's visibility is remembered in this browser profile only.
   function stored(key: string): string | null {
@@ -281,8 +283,9 @@
       case "q":
         void Application.Quit();
         return;
+      case "docs":
       case "help":
-        store.add({ kind: "text", title: "Rho help", body: helpText() });
+        await openDocs(args);
         return;
       case "model":
         if (!idle(name)) return;
@@ -387,7 +390,7 @@
       return;
     }
     const found = await call(Bridge.RunCommand(name, args, false));
-    if (found === false) store.notice("error", `Unknown command /${name} (see /help)`);
+    if (found === false) store.notice("error", `Unknown command /${name} (see /docs)`);
   }
 
   // openFolder switches to another project, asking for the folder when
@@ -452,27 +455,40 @@
     void tick().then(() => composer?.focus());
   }
 
-  function helpText(): string {
-    let s = `**Keys**
-
-- Enter: send · Shift+Enter or Alt+Enter: new line
+  // The keys of the GUI, for the docs' Overview and Keys pages.
+  const guiKeys = `- Enter: send · Shift+Enter or Alt+Enter: new line
 - While working: Enter steers (interrupts after the current tool), Alt+Enter queues a follow-up, Esc cancels
 - Ctrl+O: expand all tool output and diffs · Ctrl+T: show thinking · Ctrl+F: find in the conversation
 - ↑/↓ on the first/last line: prompt history · Tab: accept a completion · Esc: hide completions
 - @path attaches a file · start a message with // to send a literal slash
 - \`! \` (with a space) at the start: run the line in your shell; its output goes to the model with your next message. Esc stops it or leaves the mode, Ctrl+X removes the last output
 - \`:name\` runs one of your commands (tui.commands) in the TUI; the GUI has no terminal for them. Start with :: to send a message that begins with a colon
-- Click a tool card's header to expand or collapse it
+- Click a tool card's header to expand or collapse it`;
 
-**Commands**
+  const docsKeys = `**Docs (/docs)**
 
-`;
-    for (const c of commands) s += `- /${c.name}: ${c.description}\n`;
-    if (userCommands.length > 0) {
-      s += "\n**Your commands** (tui.commands, run in the TUI)\n\n";
-      for (const c of userCommands) s += `- :${c.name}: ${c.description}\n`;
-    }
-    return s;
+- Ctrl+F or the search field: search every page; Enter and Shift+Enter move to the next and previous match, across pages
+- Click a page or a heading on the left to open it; links between guides open here
+- Esc: clear the search, then close the docs`;
+
+  // openDocs opens the docs at a topic, if given.
+  async function openDocs(topic: string) {
+    const intro =
+      "These pages describe Rho as it runs here: your commands, settings, models, tools and extensions, then the guides. " +
+      "Pick a page on the left, search every page with the field at the top (Enter for the next match), and press Esc to return. " +
+      "`/docs TOPIC` opens a page or the section about a command or setting, such as `/docs tree` or `/docs bash.timeout`.";
+    const view = await call(
+      Bridge.Docs(
+        {
+          intro,
+          quick: guiKeys,
+          keys: "**Conversation**\n\n" + guiKeys + "\n\n" + docsKeys,
+          commands: builtin.map((c) => ({ name: c.name, description: c.description, source: "" })),
+        },
+        topic,
+      ),
+    );
+    if (view) docsView = view;
   }
 
   async function modelPicker() {
@@ -723,7 +739,7 @@
   }
 
   function globalKey(e: KeyboardEvent) {
-    if (picker || dialog || startup || settingsOpen) return;
+    if (picker || dialog || startup || settingsOpen || docsView) return;
     if ((e.ctrlKey || e.metaKey) && e.key === "f") {
       openSearch();
       e.preventDefault();
@@ -894,6 +910,10 @@
   />
 </main>
 </div>
+{/if}
+
+{#if docsView}
+  <Docs view={docsView} onclose={() => (docsView = null)} />
 {/if}
 
 {#if settingsOpen}

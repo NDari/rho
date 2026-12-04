@@ -148,8 +148,8 @@ func TestBuild(t *testing.T) {
 		t.Errorf("pages = %s\nwant    %s", got, want)
 	}
 	checks := map[string][]string{
-		"overview":        {"Move with the keys.", "- enter: send", "| /docs | browse the docs |", "| /lint | run the linter (websearch) |", "| /review | review a file (prompt template) |", "| :diff | show the diff |", "| :log | tig |", "| settings |"},
-		"commands":        {"## /tree", "## Prompt templates", "| /review | review a file |", "| /lint | run the linter | websearch |", "| :diff | show the diff | `git diff $ARGS \\| bat` | yes |", "| :log | tig | `tig` | no |"},
+		"overview":        {"Move with the keys.", "- enter: send", "| /docs | browse the docs |", "| /lint | run the linter (websearch) |", "| /review | review a file (prompt template) |", "| :diff | show the diff |", "| :log | run tig |", "| settings |"},
+		"commands":        {"## /tree", "## Prompt templates", "| /review | review a file |", "| /lint | run the linter | websearch |", "| :diff | show the diff | `git diff $ARGS \\| bat` | yes |", "| :log | run tig | `tig` | no |"},
 		"keys":            {"| enter | send |"},
 		"settings":        {"### `bash.timeout`", "- Now: `77` (set in the global config)", "- Default: `120`", "### `theme`", "## Providers", "### `base_url`", "## Model keys", "### `context_window`"},
 		"models":          {"- In use: `m1`", "## local", "`http://localhost:9931/v1`", "the config file (in plain text)", "`X-Token`", "| `m1` (in use) | 32000 |"},
