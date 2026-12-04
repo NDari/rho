@@ -45,6 +45,10 @@ type Handler func(ctx context.Context, method string, params json.RawMessage) (a
 // ErrClosed is returned when the connection has closed.
 var ErrClosed = errors.New("connection closed")
 
+// ErrNotSent wraps ErrClosed for a call made after the connection had
+// closed: the call was never sent, so the peer did not see it.
+var ErrNotSent = fmt.Errorf("%w before the call was sent", ErrClosed)
+
 // Conn is a bidirectional JSON-RPC connection.
 type Conn struct {
 	w       io.Writer
@@ -120,13 +124,16 @@ func (c *Conn) readLoop(r io.Reader) {
 	c.err = err
 	c.errMu.Unlock()
 	c.cancel()
+	// Close done before the pending calls, under pmu: a call woken by its
+	// closed channel then sees Done() closed, and no call can register
+	// after the cleanup and wait forever.
 	c.pmu.Lock()
+	close(c.done)
 	for id, ch := range c.pending {
 		close(ch)
 		delete(c.pending, id)
 	}
 	c.pmu.Unlock()
-	close(c.done)
 }
 
 func (c *Conn) serve(m Message) {
@@ -196,7 +203,7 @@ func (c *Conn) call(ctx context.Context, method string, params, result any, with
 	select {
 	case <-c.done:
 		c.pmu.Unlock()
-		return ErrClosed
+		return ErrNotSent
 	default:
 	}
 	c.pending[id] = ch

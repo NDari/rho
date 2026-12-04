@@ -1534,7 +1534,25 @@ func (t *extTool) Execute(ctx context.Context, _ *tools.Env, args json.RawMessag
 		defer t.m.progress.Delete(callID)
 	}
 	var res ToolResult
-	err := t.ext.call(ctx, 0, "tool/execute", ToolExecuteParams{CallID: callID, Name: t.info.Name, Args: args}, &res)
+	params := ToolExecuteParams{CallID: callID, Name: t.info.Name, Args: args}
+	err := t.ext.call(ctx, 0, "tool/execute", params, &res)
+	if errors.Is(err, rpc.ErrNotSent) {
+		// The process died after the check above but before the call was
+		// sent, so the call can go to the restarted process instead.
+		t.ext.mu.Lock()
+		exited := t.ext.exited
+		t.ext.mu.Unlock()
+		if exited != nil {
+			select {
+			case <-exited:
+			case <-ctx.Done():
+			}
+		}
+		if fresh := t.m.awaitRestart(ctx, t.ext, t.info.Name); fresh != nil {
+			t = &extTool{m: t.m, ext: fresh, info: t.info}
+			err = t.ext.call(ctx, 0, "tool/execute", params, &res)
+		}
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			_ = t.ext.conn.Notify("tool/cancel", map[string]string{"call_id": callID})

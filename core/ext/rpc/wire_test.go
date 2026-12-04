@@ -224,7 +224,8 @@ func TestCallWithoutWithdraw(t *testing.T) {
 }
 
 // TestClose checks what happens when the other side closes: waiting calls
-// and later calls fail with ErrClosed, and Err says the stream ended.
+// and later calls fail with ErrClosed (later ones with ErrNotSent), Done is
+// closed by the time a waiting call returns, and Err says the stream ended.
 func TestClose(t *testing.T) {
 	p := newPeer(t, nil)
 	done := make(chan error, 1)
@@ -233,8 +234,13 @@ func TestClose(t *testing.T) {
 	_ = p.in.Close()
 	select {
 	case err := <-done:
-		if !errors.Is(err, ErrClosed) {
+		if !errors.Is(err, ErrClosed) || errors.Is(err, ErrNotSent) {
 			t.Errorf("waiting call = %v, want ErrClosed", err)
+		}
+		select {
+		case <-p.conn.Done():
+		default:
+			t.Error("a waiting call returned before Done was closed")
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("a waiting call was not ended by the close")
@@ -243,8 +249,8 @@ func TestClose(t *testing.T) {
 	if err := p.conn.Err(); !errors.Is(err, io.EOF) {
 		t.Errorf("Err = %v, want io.EOF", err)
 	}
-	if err := p.conn.Call(context.Background(), "later", nil, nil); !errors.Is(err, ErrClosed) {
-		t.Errorf("call after the close = %v, want ErrClosed", err)
+	if err := p.conn.Call(context.Background(), "later", nil, nil); !errors.Is(err, ErrNotSent) || !errors.Is(err, ErrClosed) {
+		t.Errorf("call after the close = %v, want ErrNotSent", err)
 	}
 	p.conn.pmu.Lock()
 	n := len(p.conn.pending)
