@@ -2,12 +2,14 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NDari/rho/core/agent"
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/session"
@@ -17,6 +19,7 @@ import (
 var builtinCommands = []commandInfo{
 	{"model", "switch model"},
 	{"new", "start a new session"},
+	{"clear", "empty the conversation, keeping it in /tree"},
 	{"resume", "resume a previous session"},
 	{"rewind", "go back to an earlier message (conversation only)"},
 	{"fork", "copy the conversation up to a message into a new session"},
@@ -140,6 +143,21 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			m.postReload = nil
 			m.notice("error", err.Error())
 		}
+	case "clear":
+		if !idle() {
+			return nil
+		}
+		m.noticeAfterReload("info", "conversation cleared (/tree shows the earlier messages)")
+		if err := m.agent.Clear(); err != nil {
+			m.postReload = nil
+			level := "error"
+			if errors.Is(err, agent.ErrNothingToClear) {
+				level = "info"
+			}
+			m.notice(level, err.Error())
+			return nil
+		}
+		m.dropAttached("cleared")
 	case "resume":
 		if !idle() {
 			return nil

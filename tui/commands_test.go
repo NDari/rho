@@ -150,7 +150,7 @@ func TestHelpListsCommands(t *testing.T) {
 		name, _, _ := strings.Cut(l, ":")
 		names = append(names, name)
 	}
-	want := "- /aside,- /back,- /compact,- /config,- /context,- /copy,- /export,- /extensions,- /fork,- /help,- /keybindings,- /label,- /lint,- /model,- /new,- /quit,- /reload,- /resume,- /review,- /rewind,- /shell,- /theme,- /tree"
+	want := "- /aside,- /back,- /clear,- /compact,- /config,- /context,- /copy,- /export,- /extensions,- /fork,- /help,- /keybindings,- /label,- /lint,- /model,- /new,- /quit,- /reload,- /resume,- /review,- /rewind,- /shell,- /theme,- /tree"
 	if got := strings.Join(names, ","); got != want {
 		t.Errorf("commands = %s\nwant       %s", got, want)
 	}
@@ -424,6 +424,47 @@ func TestNewCommand(t *testing.T) {
 	}
 	if got := strings.Join(notices(m), "|"); got != "info: new session" {
 		t.Errorf("notices = %q", got)
+	}
+}
+
+// TestClearCommand checks that /clear empties the conversation in the same
+// session file, keeps the model and the earlier messages, and drops the
+// output attached for the next message, also that of a line still running.
+func TestClearCommand(t *testing.T) {
+	m, ag := newTwoModelTest(t, fake.Step{Text: "answer"}, fake.Step{Text: "second answer"})
+	m.runCommand("/clear")
+	if got := lastNotice(m); got != "info: the conversation is already empty" {
+		t.Errorf("empty conversation: notice %q", got)
+	}
+	m.runCommand("/model m2")
+	runTurn(t, m, ag, "q")
+	path, old := ag.Session().Path(), ag.Session().Leaf()
+	m.attached = []app.CommandOutput{{Line: "ls", Text: "a\nExit code: 0"}}
+	running := m.sessionGen
+	m.runCommand("/clear")
+	drainEvents(m)
+	if ag.Session().Path() != path || ag.Session().Leaf() != "" || len(ag.Session().BuildContext().Messages) != 0 {
+		t.Errorf("not cleared: path %q, leaf %q", ag.Session().Path(), ag.Session().Leaf())
+	}
+	if _, ok := ag.Session().Get(old); !ok {
+		t.Error("the earlier messages are gone")
+	}
+	if ag.Model().ID != "m2" {
+		t.Errorf("model = %q, want m2", ag.Model().ID)
+	}
+	if got := strings.Join(notices(m), "|"); got != "info: conversation cleared (/tree shows the earlier messages)" {
+		t.Errorf("notices = %q", got)
+	}
+	if len(m.attached) != 0 {
+		t.Errorf("attached = %+v", m.attached)
+	}
+	m.finishCommand(commandDoneMsg{out: app.CommandOutput{Line: "ls"}, item: &toolItem{}, gen: running})
+	if len(m.attached) != 0 {
+		t.Errorf("output of a line started before /clear attached: %+v", m.attached)
+	}
+	runTurn(t, m, ag, "fresh")
+	if cv := ag.Session().BuildContext(); len(cv.Messages) != 2 || cv.Model != "m2" {
+		t.Errorf("after /clear: %d messages on model %q, want 2 on m2", len(cv.Messages), cv.Model)
 	}
 }
 

@@ -252,7 +252,7 @@ func TestAttachmentsBelongToTheSession(t *testing.T) {
 		t.Errorf("after /new: attached = %+v, sessionPath = %q", m.attached, m.sessionPath)
 	}
 	// A line that finishes after the switch is not attached either.
-	m.finishCommand(commandDoneMsg{out: app.CommandOutput{Line: "ls"}, item: &toolItem{}, session: "old.jsonl"})
+	m.finishCommand(commandDoneMsg{out: app.CommandOutput{Line: "ls"}, item: &toolItem{}, gen: m.sessionGen - 1})
 	if len(m.attached) != 0 {
 		t.Errorf("output of a line from another session attached: %+v", m.attached)
 	}

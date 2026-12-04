@@ -96,6 +96,9 @@ func Summarize(path string) (Info, error) {
 	}
 	labels := map[string]setLabel{}
 	seq := 0
+	// cleared is set by a checkout to the start (/clear): the next user
+	// message becomes the title, so it names the conversation now going on.
+	cleared := false
 	for sc.Scan() {
 		var e Entry
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
@@ -114,14 +117,19 @@ func Summarize(path string) (Info, error) {
 				continue
 			}
 			info.Messages++
-			if info.Title == "" && e.Message.Role == provider.RoleUser && e.Message.Meta.Synthetic == "" {
+			if (info.Title == "" || cleared) && e.Message.Role == provider.RoleUser && e.Message.Meta.Synthetic == "" {
 				info.Title = oneLine(e.Message.TextContent(), 100)
+				cleared = false
 			}
 			if e.Message.Role == provider.RoleAssistant && e.Message.Meta.Model != "" {
 				info.Model = e.Message.Meta.Model
 			}
 		case TypeModelChange:
 			info.Model = e.Model
+		case TypeCheckout:
+			if e.Target == "" {
+				cleared = true
+			}
 		case TypeLabel:
 			if e.Label == "" {
 				delete(labels, e.Target)

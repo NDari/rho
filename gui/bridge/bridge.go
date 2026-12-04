@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/NDari/rho/core/agent"
 	"github.com/NDari/rho/core/app"
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/events"
@@ -542,6 +543,17 @@ func (b *Bridge) SetModel(id string) error { return b.core().Agent.SetModel(id) 
 
 // NewSession starts a new session.
 func (b *Bridge) NewSession() error { return b.core().Agent.SetSession(b.core().NewSession()) }
+
+// Clear empties the conversation in the same session file; the earlier
+// messages stay in the tree. It reports false when there was nothing to
+// clear.
+func (b *Bridge) Clear() (bool, error) {
+	err := b.core().Agent.Clear()
+	if errors.Is(err, agent.ErrNothingToClear) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 // SessionInfo describes a saved session.
 type SessionInfo struct {

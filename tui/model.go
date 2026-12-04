@@ -144,6 +144,9 @@ type Model struct {
 	sentAttached []app.CommandOutput
 	// sessionPath is the open session file; attachments belong to it.
 	sessionPath string
+	// sessionGen changes when attachments are dropped (another session
+	// file, /clear), so a "! " line running then is not attached.
+	sessionGen int
 	// uiSeq numbers extension prompts; prompts are those on screen.
 	uiSeq   atomic.Int64
 	prompts map[int64]openPrompt

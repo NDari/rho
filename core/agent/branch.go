@@ -85,6 +85,20 @@ func (a *Agent) Checkout(id string) error {
 	return nil
 }
 
+// ErrNothingToClear is returned by Clear when the conversation is already
+// empty.
+var ErrNothingToClear = errors.New("the conversation is already empty")
+
+// Clear empties the conversation without opening another session file: it
+// checks out the start, so the next message begins a new branch and the
+// earlier messages stay in the tree. The model in use does not change.
+func (a *Agent) Clear() error {
+	if a.Session().Leaf() == "" {
+		return ErrNothingToClear
+	}
+	return a.Checkout("")
+}
+
 // RewindTo checks out the parent of a user message, so the conversation
 // continues as if that message had not been sent. It returns the message
 // text so a frontend can put it back in the editor.

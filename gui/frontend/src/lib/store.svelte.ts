@@ -133,7 +133,7 @@ export class Store {
       t.result = out.text;
       t.display = out.display ?? null;
       if (gen !== this.sessionGen) {
-        this.notice("info", "The session changed while the command ran; its output is not attached");
+        this.notice("info", "The conversation changed while the command ran; its output is not attached");
       } else if (!out.cancelled) {
         this.attached.push(out);
       }
@@ -150,6 +150,19 @@ export class Store {
   /** Shows a notice after the next transcript reload. */
   noticeAfterReload(level: string, text: string) {
     this.postReload.push({ kind: "notice", level, text });
+  }
+
+  /** Forgets the notices waiting for a reload that will not come. */
+  dropNoticesAfterReload() {
+    this.postReload = [];
+  }
+
+  /** Drops the output attached for the next message, and that of a "! "
+   * line still running (another session file, /clear). */
+  dropAttached() {
+    this.sessionGen++;
+    this.attached = [];
+    this.sentAttached = [];
   }
 
   async refreshState() {
@@ -413,15 +426,14 @@ export class Store {
         break;
       case "session_changed":
         // Another session file (/new, /resume, /fork) drops the output
-        // attached for the next message; rewind and the tree keep it.
+        // attached for the next message, as /clear does; rewind and the
+        // tree keep it.
         if (e.path !== this.state?.session_path) {
-          this.sessionGen++;
           if (this.attached.length > 0) {
             const n = this.attached.length;
             this.noticeAfterReload("info", n === 1 ? "Another session: the attached output was dropped" : `Another session: ${n} attached outputs were dropped`);
           }
-          this.attached = [];
-          this.sentAttached = [];
+          this.dropAttached();
           if (this.state) this.state.session_path = e.path;
         }
         void this.loadTranscript();

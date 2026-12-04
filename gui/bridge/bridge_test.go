@@ -766,6 +766,27 @@ func TestNewSessionAndResume(t *testing.T) {
 	}
 }
 
+// TestClear checks that Clear empties the conversation in the same session
+// file, and reports when there is nothing to clear.
+func TestClear(t *testing.T) {
+	b, h := newTestBridge(t, fake.Step{Text: "answer"})
+	if ok, err := b.Clear(); ok || err != nil {
+		t.Errorf("Clear on an empty conversation = %v, %v", ok, err)
+	}
+	if err := b.Send("hi", false); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "turn_end")
+	b.core().Agent.Wait()
+	path := b.State().SessionPath
+	if ok, err := b.Clear(); !ok || err != nil {
+		t.Fatalf("Clear = %v, %v", ok, err)
+	}
+	if s := b.State(); s.SessionPath != path || len(b.Transcript().Items) != 0 || len(b.Tree()) == 0 {
+		t.Errorf("after Clear: path %q (was %q), transcript %+v, tree %+v", s.SessionPath, path, b.Transcript().Items, b.Tree())
+	}
+}
+
 // newConfiguredBridge is newTestBridge with a global config file and
 // files under RHO_HOME (path relative to it: content).
 func newConfiguredBridge(t *testing.T, files map[string]string, steps ...fake.Step) (*Bridge, *fakeHost) {

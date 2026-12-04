@@ -12,7 +12,7 @@
 | 4 | Headless (`rho -p`)? | **Unchanged by default** (no prompts, everything runs): it is for automation, which should run in a container. `--approval deny` turns every would-be prompt into a refusal, for runs on untrusted input. |
 | 5 | RPC mode? | Clients that say they can answer approvals get `ui/approve`; others behave like headless. |
 | 6 | What does "No" do? | Ends the turn, so the model cannot work around the refusal. "No, and say why" sends the reason to the model instead and lets the turn go on. |
-| 7 | Where are session grants kept? | **In memory only**, cleared by `/new`, `/resume` and `/fork`, never in the session file, so reopening a session does not reopen its permissions. |
+| 7 | Where are session grants kept? | **In memory only**, cleared by `/new`, `/resume` and `/fork` (`/clear` keeps them: it stays in the same session), never in the session file, so reopening a session does not reopen its permissions. |
 | 8 | Can a project config loosen approval? | **No.** A project may only make it stricter. |
 | 9 | Extension tools? | Rho cannot see what an extension tool does, so it goes by the tool's own `read_only` declaration (below). |
 

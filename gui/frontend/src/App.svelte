@@ -41,6 +41,7 @@
   const builtin: CommandInfo[] = [
     { name: "model", description: "switch model" },
     { name: "new", description: "start a new session" },
+    { name: "clear", description: "empty the conversation, keeping it in /tree" },
     { name: "open", description: "open another project folder [path]" },
     { name: "resume", description: "resume a previous session" },
     { name: "rewind", description: "go back to an earlier message (conversation only)" },
@@ -293,6 +294,10 @@
         store.noticeAfterReload("info", "New session");
         await call(Bridge.NewSession());
         return;
+      case "clear":
+        if (!idle(name)) return;
+        await clearConversation();
+        return;
       case "resume":
         if (!idle(name)) return;
         await resumePicker();
@@ -487,6 +492,21 @@
       })),
       onpick: (it) => void call(Bridge.SetModel(it.value)),
     });
+  }
+
+  // clearConversation empties the conversation in the same session file
+  // and drops the output attached for the next message.
+  async function clearConversation() {
+    const n = store.attached.length;
+    store.noticeAfterReload("info", "Conversation cleared (/tree shows the earlier messages)");
+    if (n > 0) store.noticeAfterReload("info", n === 1 ? "Cleared: the attached output was dropped" : `Cleared: ${n} attached outputs were dropped`);
+    const cleared = await call(Bridge.Clear());
+    if (cleared) {
+      store.dropAttached();
+      return;
+    }
+    store.dropNoticesAfterReload();
+    if (cleared === false) store.notice("info", "The conversation is already empty");
   }
 
   async function resumePicker() {

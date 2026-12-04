@@ -99,6 +99,43 @@ func TestSummarize(t *testing.T) {
 			messages: 2,
 		},
 		{
+			name: "after a clear, the next message is the title",
+			build: func(t *testing.T, s *Session) {
+				appendText(t, s, provider.RoleUser, "first")
+				if err := s.Checkout(""); err != nil {
+					t.Fatal(err)
+				}
+				appendText(t, s, provider.RoleUser, "after the clear")
+				appendText(t, s, provider.RoleUser, "later")
+			},
+			title:    "after the clear",
+			messages: 3,
+		},
+		{
+			name: "a clear with nothing after it keeps the title",
+			build: func(t *testing.T, s *Session) {
+				appendText(t, s, provider.RoleUser, "first")
+				if err := s.Checkout(""); err != nil {
+					t.Fatal(err)
+				}
+			},
+			title:    "first",
+			messages: 1,
+		},
+		{
+			name: "a label wins over the message after a clear",
+			build: func(t *testing.T, s *Session) {
+				e := appendText(t, s, provider.RoleUser, "first")
+				label(t, s, e.ID, "named")
+				if err := s.Checkout(""); err != nil {
+					t.Fatal(err)
+				}
+				appendText(t, s, provider.RoleUser, "after the clear")
+			},
+			title:    "named",
+			messages: 2,
+		},
+		{
 			name: "message entry without a message",
 			build: func(t *testing.T, s *Session) {
 				if _, err := s.Append(Entry{Type: TypeMessage}); err != nil {
