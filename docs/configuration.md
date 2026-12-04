@@ -287,7 +287,7 @@ Each provider lists its models in `models`:
 | `pricing` | US dollars per million tokens (`input`, `output`, `cache_read`, `cache_write`), for cost tracking |
 | `tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences` | override the provider's, see below |
 
-`default_model` picks the model for new sessions. Without it, Rho uses the first model of the first provider by name.
+`default_model` picks the model for new sessions. Without it, Rho uses the first model of the first provider by name. A session keeps the model it started on, or last switched to with `/model`: continuing or resuming it uses that model even if `default_model` has changed since, unless you pass `--model`. If that model is no longer in the config, Rho warns and uses the current one.
 
 ## Models without native tool calling
 

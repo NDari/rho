@@ -311,6 +311,9 @@ func (s *Session) Append(e Entry) (Entry, error) {
 			return Entry{}, fmt.Errorf("unknown entry %q", e.Target)
 		}
 	}
+	if e.Message != nil {
+		e.Message = withNormalArgs(e.Message)
+	}
 	if err := s.write(&e); err != nil {
 		return Entry{}, err
 	}
@@ -353,11 +356,10 @@ func (s *Session) write(e *Entry) error {
 			_ = f.Close()
 			return err
 		case info.Size() == 0:
-			if prefix, err = json.Marshal(&s.header); err != nil {
+			if prefix, err = marshalLine(&s.header); err != nil {
 				_ = f.Close()
 				return err
 			}
-			prefix = append(prefix, '\n')
 		case !endsWithNewline(s.path, info.Size()):
 			// An interrupted write left a partial line: start a new one so
 			// the next entry is not joined to it.
@@ -369,11 +371,24 @@ func (s *Session) write(e *Entry) error {
 			return err
 		}
 	}
-	data, err := json.Marshal(e)
+	data, err := marshalLine(e)
 	if err != nil {
 		return err
 	}
-	return s.writeBytes(append(data, '\n'))
+	return s.writeBytes(data)
+}
+
+// marshalLine encodes v as one line of the session file. &, < and > are
+// written as they are rather than as \u escapes, so tool call arguments
+// read back as the bytes that were sent and the file stays readable.
+func marshalLine(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // writeBytes writes data and syncs it to disk. A failed write is undone

@@ -55,6 +55,15 @@ func newEnv(t *testing.T, replies ...replay.Reply) *env {
 					"context_window": 65536,
 					"max_output":     4096,
 				},
+				// A model without native tool calls, as gemma-3 on llama-server.
+				{
+					"id":               "xml",
+					"name":             "gemma",
+					"context_window":   32768,
+					"max_output":       4096,
+					"tool_format":      "xml",
+					"system_prompt_in": "user",
+				},
 			],
 		},
 	},
@@ -111,6 +120,7 @@ type run struct {
 type runOpts struct {
 	cont       bool
 	extensions bool
+	model      string // --model
 }
 
 func (e *env) run(prompt string, o runOpts) run {
@@ -118,7 +128,7 @@ func (e *env) run(prompt string, o runOpts) run {
 	var out, errOut syncBuffer
 	hopts := headless.Options{JSON: true, Out: &out, ErrOut: &errOut}
 	a, err := app.New(app.Options{
-		Cwd: e.cwd, Continue: o.cont, NoExtensions: !o.extensions,
+		Cwd: e.cwd, Continue: o.cont, NoExtensions: !o.extensions, Model: o.model,
 		Sink: headless.Sink(hopts), RetryDelay: time.Millisecond, Version: "test",
 		// As rho -p does without --approval.
 		Approval: agent.ApprovalAllow,

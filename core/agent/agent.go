@@ -339,6 +339,9 @@ func (a *Agent) SetSession(s *session.Session) error {
 	a.mu.Unlock()
 	a.emitSessionChanged()
 	a.reportSessionProblems()
+	if msg := a.SessionModelProblem(); msg != "" {
+		a.emit(events.Notice{Level: "warn", Text: msg})
+	}
 	return nil
 }
 
@@ -367,6 +370,8 @@ func (a *Agent) emitSessionChanged() {
 }
 
 // adoptSessionModel switches to the model recorded in the session, if any.
+// A recorded model that is no longer configured leaves the current one in
+// place (see SessionModelProblem).
 func (a *Agent) adoptSessionModel() {
 	cv := a.Session().BuildContext()
 	if cv.Model == "" {
@@ -377,6 +382,34 @@ func (a *Agent) adoptSessionModel() {
 		a.model = m
 		a.mu.Unlock()
 	}
+}
+
+// SessionModelProblem says when the session's model is no longer
+// configured and another one is used instead, or returns "".
+func (a *Agent) SessionModelProblem() string {
+	cv := a.Session().BuildContext()
+	if cv.Model == "" {
+		return ""
+	}
+	if _, err := a.Config().ResolveModel(cv.Model); err == nil {
+		return ""
+	}
+	return fmt.Sprintf("this session used model %s, which is not configured; using %s", cv.Model, a.Model().ID)
+}
+
+// recordModel records the model a turn runs on when the conversation does
+// not name it yet (a new session, or one whose model is gone from the
+// config), so the session resumes on the same model even if
+// default_model changes later.
+func (a *Agent) recordModel() error {
+	m := a.Model()
+	if a.Session().BuildContext().Model == m.ID {
+		return nil
+	}
+	if _, err := a.Session().Append(session.Entry{Type: session.TypeModelChange, Provider: m.Provider, Model: m.ID}); err != nil {
+		return fmt.Errorf("save session: %w", err)
+	}
+	return nil
 }
 
 // SetModel switches the model for subsequent requests and records it.
@@ -642,6 +675,9 @@ func (a *Agent) runTurn(ctx context.Context, first provider.Message) {
 	first, ok := a.filterUser(ctx, first)
 	if !ok {
 		err = ErrBlocked
+		return
+	}
+	if err = a.recordModel(); err != nil {
 		return
 	}
 	if err = a.appendMessage(first); err != nil {

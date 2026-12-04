@@ -199,6 +199,81 @@ func TestCheckoutAdoptsSessionModel(t *testing.T) {
 	}
 }
 
+// TestFirstPromptRecordsModel checks that a session records the model it
+// starts on before its first message, once, so reopening it uses that
+// model rather than whatever is the default then.
+func TestFirstPromptRecordsModel(t *testing.T) {
+	fp := fake.New("fake", fake.Step{Text: "one"}, fake.Step{Text: "two"})
+	a, _ := newFileAgent(t, fp)
+	runTurn(t, a, "q1")
+	runTurn(t, a, "q2")
+
+	s := reopen(t, a.Session())
+	t.Cleanup(func() { _ = s.Close() })
+	var kinds []string
+	for _, e := range s.Entries() {
+		k := string(e.Type)
+		if e.Type == session.TypeModelChange {
+			k += ":" + e.Model
+		}
+		kinds = append(kinds, k)
+	}
+	if want := []string{"model_change:m", "message", "message", "message", "message"}; !slices.Equal(kinds, want) {
+		t.Errorf("entries = %v, want %v", kinds, want)
+	}
+
+	// Reopened while another model is the default.
+	cfg := a.Config()
+	other := config.Model{ID: "other", Provider: "fake", ContextWindow: 100000, MaxOutput: 1000}
+	cfg.Models = append(cfg.Models, other)
+	b := New(Options{Config: cfg, Session: s, Providers: providers{"fake": fp}, Model: other})
+	if got := b.Model().ID; got != "m" {
+		t.Errorf("reopened session model = %q, want the recorded m", got)
+	}
+	if msg := b.SessionModelProblem(); msg != "" {
+		t.Errorf("unexpected model problem: %s", msg)
+	}
+}
+
+// TestSessionModelGone checks a session whose model is no longer
+// configured: the current model is kept with a warning, and the next turn
+// records it.
+func TestSessionModelGone(t *testing.T) {
+	fp := fake.New("fake", fake.Step{Text: "answer"})
+	a, rec := newFileAgent(t, fp)
+	s := session.New(t.TempDir(), a.paths.Cwd, "test")
+	if _, err := s.Append(session.Entry{Type: session.TypeModelChange, Provider: "gone", Model: "gone"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendMessage(provider.UserText("old question")); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetSession(s); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.Model().ID; got != "m" {
+		t.Errorf("model = %q, want the current m", got)
+	}
+	var warned bool
+	rec.mu.Lock()
+	for _, e := range rec.events {
+		if n, ok := e.(events.Notice); ok && n.Level == "warn" && strings.Contains(n.Text, "model gone") {
+			warned = true
+		}
+	}
+	rec.mu.Unlock()
+	if !warned {
+		t.Errorf("no warning about the missing model in %v", rec.types())
+	}
+	runTurn(t, a, "new question")
+	if got := a.Session().BuildContext().Model; got != "m" {
+		t.Errorf("session model after a turn = %q, want m", got)
+	}
+	if msg := a.SessionModelProblem(); msg != "" {
+		t.Errorf("model problem after a turn: %s", msg)
+	}
+}
+
 func TestCheckoutWhileBusy(t *testing.T) {
 	fp := fake.New("fake", fake.Step{Text: "partial", Wait: true})
 	a, _ := newFileAgent(t, fp)

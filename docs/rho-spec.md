@@ -228,6 +228,7 @@ Models are listed under their provider (`providers.NAME.models`). Per model: `id
 
 ### Mid-session switching
 - `/model` switches the model for subsequent requests; recorded as a `model_change` entry.
+- A session also records the model it starts on: before a turn saves its prompt, a `model_change` is appended when the conversation does not name the model the turn runs on yet (a new session, `--model` on one, or a session whose model is no longer configured). Reopening a session (`-c`, `-r`, `--session`, `/resume`, a tree checkout) uses the model of the last `model_change` on the path, so a later change of `default_model` does not move it; sessions written before this fall back to the model of the last reply on the path, and sessions naming no model use the current one. An explicit `--model` wins and is recorded. When the session's model is no longer configured, the current one is kept with a warning, and the next turn records it.
 - When switching across providers, opaque data from another provider (on `Thinking` and `ToolCall` blocks) is dropped from the outgoing request (kept in the log). If the target provider requires it (e.g., Gemini signatures on tool calls in the current turn), the adapter substitutes that provider's documented placeholder.
 
 ### Local models notes (document for users)
@@ -248,6 +249,7 @@ API keys only, looked up in this order when a provider is built:
 ### 7.1 Storage
 - Location: `~/.rho/sessions/<encoded-cwd>/<timestamp>_<short-id>.jsonl`.
 - **Append-only JSONL.** One entry per line. Never rewritten (except explicit delete). Each entry is synced to disk when written; a failed write is undone as far as possible so the next entry starts on a fresh line.
+- **Stored as sent.** `&`, `<` and `>` are written as they are, not as `\u` escapes. Tool call arguments are kept compacted (no insignificant spaces), in memory as in the file, and requests are built from the session, so a turn sends the same bytes live as after the session is reopened and a server's prompt cache still matches across a resume. Older files with escaped arguments are read as they are.
 - **Damage from interrupted writes is tolerated.** An incomplete final line (a crash mid-write) is ignored and cut off before the next append; it was never a complete entry. A partial entry joined to the start of a complete one (left by older versions) is dropped, and other unreadable lines are skipped. Only an unreadable header refuses the file. Frontends show what was found as a warning.
 
 ### 7.2 Entry schema
@@ -258,7 +260,7 @@ Common fields: `id` (short random), `parent` (id; left out on the first entry), 
 |---|---|
 | `header` | first line: `version`, `cwd`, `rho_version`, and `forked_from` (source session and entry) for a `/fork`; `ts` is when it was created |
 | `message` | a neutral `Message`; a tool result also carries `display` (presentation data such as a diff, never sent to the model) and `approval` (§5) |
-| `model_change` | provider/model switch |
+| `model_change` | provider/model switch, or the model a conversation starts on (§6, mid-session switching) |
 | `compaction` | `summary`, `first_kept` (entry id), token stats |
 | `checkout` | moves the current position to `target` (used by rewind / back) |
 | `aside_start` | begins a side conversation branching from `parent` |
@@ -276,7 +278,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
 - **Resume** (`rho -r` or `/resume`): pick from a list (title = the most recently set label still in place, else the first user message; shows date, model, size).
 - **Rewind** (`/rewind`): pick an earlier entry; append `checkout`. Conversation only: show a clear banner that files on disk are **not** reverted.
 - **Fork** (`/fork`): create a **new session file** starting from a chosen entry (copies the path), so both sessions continue independently.
-- **Tree** (`/tree`): navigate all branches, check out any entry, add labels.
+- **Tree** (`/tree`): navigate all branches, check out any entry, add labels. A `model_change` with no message above it (the starting model) is not shown.
 - **Side conversation** (`/aside`, return with `/back`):
   - Appends `aside_start` from the current main leaf. The side thread sees the full main context but uses the **read-only tool set**.
   - Messages in the side thread never join the main branch.

@@ -121,3 +121,26 @@ func TestContextModel(t *testing.T) {
 		t.Errorf("model at u1 = %s/%s, want p1/m1", c.Provider, c.Model)
 	}
 }
+
+// TestContextModelFromReplies covers sessions written before the starting
+// model was recorded: without a model change, the model is the one of the
+// last reply on the path.
+func TestContextModelFromReplies(t *testing.T) {
+	s := New("", "/w", "test")
+	if c := s.BuildContext(); c.Model != "" {
+		t.Errorf("empty session model = %q", c.Model)
+	}
+	appendText(t, s, provider.RoleUser, "u1")
+	if _, err := s.AppendMessage(provider.Message{Role: provider.RoleAssistant, Content: []provider.Block{provider.Text("a1")}, Meta: provider.Meta{Provider: "p1", Model: "m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.BuildContext(); c.Provider != "p1" || c.Model != "m1" {
+		t.Errorf("model = %s/%s, want p1/m1 from the reply", c.Provider, c.Model)
+	}
+	if _, err := s.Append(Entry{Type: TypeModelChange, Provider: "p2", Model: "m2"}); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.BuildContext(); c.Provider != "p2" || c.Model != "m2" {
+		t.Errorf("model = %s/%s, want p2/m2 from the model change", c.Provider, c.Model)
+	}
+}

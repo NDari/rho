@@ -23,7 +23,9 @@ type Context struct {
 	Aside bool
 	// MainLeaf is the main-branch entry the aside started from.
 	MainLeaf string
-	// Provider and Model are from the last model_change on the path.
+	// Provider and Model are from the last model_change on the path or,
+	// in sessions written before Rho recorded the starting model, from
+	// the last assistant message on the path.
 	Provider string
 	Model    string
 }
@@ -69,6 +71,14 @@ func buildContext(path []Entry) Context {
 	for _, e := range path {
 		if e.Type == TypeModelChange {
 			c.Provider, c.Model = e.Provider, e.Model
+		}
+	}
+	if c.Model == "" {
+		for i := len(path) - 1; i >= 0; i-- {
+			if m := path[i].Message; path[i].Type == TypeMessage && m != nil && m.Role == provider.RoleAssistant && m.Meta.Model != "" {
+				c.Provider, c.Model = m.Meta.Provider, m.Meta.Model
+				break
+			}
 		}
 	}
 	if c.Compaction != nil {

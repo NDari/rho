@@ -325,8 +325,9 @@ type TreeNode struct {
 }
 
 // Tree lists the session tree depth first. Entries without anything to
-// show (tool results, assistant messages with only tool calls) are left
-// out, but their children are kept.
+// show (tool results, assistant messages with only tool calls, and the
+// model a conversation starts on, recorded before its first message) are
+// left out, but their children are kept.
 func (a *App) Tree() []TreeNode {
 	sess := a.Agent.Session()
 	leaf := sess.Leaf()
@@ -336,24 +337,25 @@ func (a *App) Tree() []TreeNode {
 	}
 	labels := sess.Labels()
 	var out []TreeNode
-	var walk func(parent string, depth int)
-	walk = func(parent string, depth int) {
+	// started reports a message above the entries being walked.
+	var walk func(parent string, depth int, started bool)
+	walk = func(parent string, depth int, started bool) {
 		kids := sess.Children(parent)
 		for _, e := range kids {
 			d := depth
 			if len(kids) > 1 {
 				d = depth + 1
 			}
-			if kind, text, ok := treeKind(e); ok {
+			if kind, text, ok := treeKind(e); ok && (started || kind != NodeModelChange) {
 				out = append(out, TreeNode{
 					ID: e.ID, Kind: kind, Text: text, Depth: d,
 					Current: e.ID == leaf, OnPath: onPath[e.ID], Label: labels[e.ID], TS: e.TS,
 				})
 			}
-			walk(e.ID, d)
+			walk(e.ID, d, started || e.Type == session.TypeMessage)
 		}
 	}
-	walk("", 0)
+	walk("", 0, false)
 	return out
 }
 

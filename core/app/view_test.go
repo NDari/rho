@@ -2,9 +2,11 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,6 +116,35 @@ func TestPathMessagesAndTree(t *testing.T) {
 	}
 	if n := tree[1]; n.ID != a1 || n.OnPath || n.Label != "good" || n.Depth != 1 {
 		t.Errorf("branch node = %+v", n)
+	}
+}
+
+// TestTreeHidesStartingModel checks that the model recorded before a
+// conversation's first message is not shown as a change, while later
+// switches are, and branches from the start keep their depth.
+func TestTreeHidesStartingModel(t *testing.T) {
+	a, s := newTestApp(t)
+	start, err := s.Append(session.Entry{Type: session.TypeModelChange, Provider: "p", Model: "m1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendMsg(t, s, provider.UserText("first"))
+	if _, err := s.Append(session.Entry{Type: session.TypeModelChange, Provider: "p", Model: "m2"}); err != nil {
+		t.Fatal(err)
+	}
+	// A second conversation from the start, as after rewinding the first message.
+	if err := s.Checkout(start.ID); err != nil {
+		t.Fatal(err)
+	}
+	appendMsg(t, s, provider.UserText("again"))
+
+	var got []string
+	for _, n := range a.Tree() {
+		got = append(got, fmt.Sprintf("%s:%s:%d", n.Kind, n.Text, n.Depth))
+	}
+	want := []string{"user:first:1", "model_change:m2:1", "user:again:1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("tree = %v, want %v", got, want)
 	}
 }
 

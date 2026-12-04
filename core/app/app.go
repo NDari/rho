@@ -175,6 +175,8 @@ func New(o Options) (*App, error) {
 		if err := a.Agent.SetModel(model.ID); err != nil {
 			return nil, err
 		}
+	} else if msg := a.Agent.SessionModelProblem(); msg != "" {
+		a.Warnings = append(a.Warnings, msg)
 	}
 	return a, nil
 }
