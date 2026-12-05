@@ -365,7 +365,7 @@ Rho's manual is browsable inside the app, so learning a command, a setting or wh
   - **Keys:** the frontend's key bindings (`/keybindings` opens it in the TUI).
   - **Settings:** every config key from `core/config/schema.go` (top-level, provider and model keys), with its description, kind, choices, default, the value in effect and the file that sets it, and the paths of both config files.
   - **Models:** the providers (type, base URL, where the API key comes from, never the key or header values) and models (context window, output limit, capabilities, pricing), with the current and default model.
-  - **Tools:** the tools offered (built-in or from which extension, read-only or not, description), `tools.disabled` and the approval mode.
+  - **Tools:** the tools offered (built-in or from which extension, read-only or not, description), then the built-in tools not offered (such as `grep`, `find` and `ls` by default) with their descriptions and how to offer them, `tools.disabled` and the approval mode.
   - **Context:** the `SYSTEM.md`, `APPEND_SYSTEM.md` and `AGENTS.md` files in effect, the skills and the prompt templates, with their paths (`/context` gives token counts).
   - **Your extensions:** each extension found, with its status, path, tools, commands, hooks and error.
 - **Topics.** `/docs TOPIC` (and `rho docs TOPIC`) opens a page by name, title or alias (`config` and `configuration` for Settings and the configuration guide, `keybindings` for Keys), else the first heading matching the topic, with or without its slash (`/docs tree` opens the `/tree` section of Commands). An unknown topic gives a notice listing the pages.

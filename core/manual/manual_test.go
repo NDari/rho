@@ -153,7 +153,7 @@ func TestBuild(t *testing.T) {
 		"keys":            {"| enter | send |"},
 		"settings":        {"### `bash.timeout`", "- Now: `77` (set in the global config)", "- Default: `120`", "### `theme`", "## Providers", "### `base_url`", "## Model keys", "### `context_window`"},
 		"models":          {"- In use: `m1`", "## local", "`http://localhost:9931/v1`", "the config file (in plain text)", "`X-Token`", "| `m1` (in use) | 32000 |"},
-		"tools":           {"| read | built-in | yes |", "| search | websearch | no |", "## search\n\nSearch the web."},
+		"tools":           {"| read | built-in | yes |", "| search | websearch | no |", "## search\n\nSearch the web.", "Built-in tools not offered here: `write`, `edit`, `bash`, `grep`, `find`, `ls`.", "## grep\n\n*Not offered here: add it to `tools.enabled` to offer it. Read-only.*"},
 		"context":         {"AGENTS.md", "| deploy | how to deploy |"},
 		"your-extensions": {"## websearch", "- Status: running", "- Tools: search", "- Command /lint: run the linter", "- Hooks: turn_end"},
 	}
@@ -202,6 +202,26 @@ func TestNotRunning(t *testing.T) {
 		if body := page(m, name); !strings.Contains(body, want) {
 			t.Errorf("%s page lacks %q:\n%s", name, want, body)
 		}
+	}
+}
+
+// TestToolsNotOffered checks that the Tools page describes the built-in
+// tools that are not offered, and says which are turned off.
+func TestToolsNotOffered(t *testing.T) {
+	s := testSource(t, `{"tools": {"disabled": ["ls"]}}`)
+	body := page(Build(FromPaths(s.Paths, s.Frontend)), "tools")
+	for _, want := range []string{
+		"| bash | built-in | no |",
+		"Built-in tools not offered here: `grep`, `find`, `ls`.",
+		"## find\n\n*Not offered here: add it to `tools.enabled` to offer it. Read-only.*",
+		"## ls\n\n*Not offered here: turned off in `tools.disabled`. Read-only.*",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("tools page lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "## bash\n\n*Not offered") {
+		t.Error("bash is offered")
 	}
 }
 

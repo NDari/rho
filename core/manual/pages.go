@@ -13,6 +13,7 @@ import (
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/docs"
 	"github.com/NDari/rho/core/prompt"
+	"github.com/NDari/rho/core/tools"
 )
 
 // guides are the written pages after the generated ones, by docs topic.
@@ -518,14 +519,45 @@ func toolsPage(s Source) string {
 			fmt.Fprintf(&b, "| %s | %s | %s |\n", t.Name, cell(from), ro)
 		}
 	}
+	var disabled []string
 	if d, _ := lookup(s.View.Effective, "tools.disabled"); d != nil {
 		if l, _ := d.([]any); len(l) > 0 {
 			fmt.Fprintf(&b, "\nTurned off in `tools.disabled`: %s.\n", value(d))
+			for _, n := range l {
+				if n, ok := n.(string); ok {
+					disabled = append(disabled, n)
+				}
+			}
 		}
 	}
-	b.WriteString("\n`tools.enabled` picks the built-in tools and `--tools` replaces it for one run; the Settings page has both.\n")
+	// The built-in tools not offered, so every tool has a section.
+	var off []tools.Tool
+	var offNames []string
+	for _, t := range tools.Builtins() {
+		n := t.Spec().Name
+		if !slices.ContainsFunc(s.Tools, func(o Tool) bool { return o.Name == n }) {
+			off = append(off, t)
+			offNames = append(offNames, code(n))
+		}
+	}
+	if len(off) > 0 {
+		fmt.Fprintf(&b, "\nBuilt-in tools not offered here: %s. Their sections below say how to offer them.\n", strings.Join(offNames, ", "))
+	}
+	b.WriteString("\n`tools.enabled` picks the built-in tools and `--tools` replaces it for one run; the Settings page has both. " +
+		"Whenever `bash` is not offered, `grep`, `find` and `ls` are added unless turned off, and side conversations (`/aside`) get every read-only built-in tool that is not turned off.\n")
 	for _, t := range s.Tools {
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", t.Name, strings.TrimSpace(t.Description))
+	}
+	for _, t := range off {
+		spec := t.Spec()
+		state := "Not offered here: add it to `tools.enabled` to offer it."
+		if slices.Contains(disabled, spec.Name) {
+			state = "Not offered here: turned off in `tools.disabled`."
+		}
+		if t.ReadOnly() {
+			state += " Read-only."
+		}
+		fmt.Fprintf(&b, "\n## %s\n\n*%s*\n\n%s\n", spec.Name, state, strings.TrimSpace(spec.Description))
 	}
 	return b.String()
 }
