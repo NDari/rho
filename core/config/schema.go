@@ -167,6 +167,12 @@ var ModelFields = append([]Field{
 		Description: "The model can read images."},
 	{Key: "reasoning_effort", Label: "Reasoning effort", Kind: "choice", Choices: []string{"low", "medium", "high", "xhigh", "max"},
 		Description: "How hard the model thinks, for models that support it (xhigh and max: Anthropic only). Unset: the model's default."},
+	{Key: "thinking_budget", Label: "Thinking budget", Kind: "int",
+		Description: "The most tokens the model may think in one reply, sent as thinking_budget_tokens (llama.cpp's llama-server), so it does not think until no room is left to answer. openai-compat providers only. 0: no limit from Rho."},
+	{Key: "compaction_reserve", Label: "Compaction reserve", Kind: "int",
+		Description: "Compact when the context comes within this many tokens of this model's window, instead of compaction.reserve. 0: compaction.reserve."},
+	{Key: "compaction_keep_recent", Label: "Compaction keep recent", Kind: "int",
+		Description: "Roughly how many recent tokens to keep word for word when compacting with this model, instead of compaction.keep_recent. 0: compaction.keep_recent."},
 	{Key: "pricing", Label: "Pricing", Kind: "pricing",
 		Description: "US dollars per million tokens, for cost tracking."},
 }, toolOptionFields...)

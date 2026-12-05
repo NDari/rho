@@ -194,6 +194,10 @@ func (p *Provider) buildParams(req provider.Request) (openai.ChatCompletionNewPa
 	if req.ReasoningEffort != "" {
 		params.ReasoningEffort = shared.ReasoningEffort(req.ReasoningEffort)
 	}
+	if req.ThinkingBudget > 0 {
+		// llama.cpp's name for it; the OpenAI API has no such field.
+		params.SetExtraFields(map[string]any{"thinking_budget_tokens": req.ThinkingBudget})
+	}
 	if len(req.Stop) > 0 {
 		params.Stop = openai.ChatCompletionNewParamsStopUnion{OfStringArray: req.Stop}
 	}

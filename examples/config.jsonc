@@ -214,6 +214,16 @@
 					// "low", "medium", "high", "xhigh" or "max" (xhigh and max:
 					// Anthropic only). Unset: the model's default.
 					// "reasoning_effort": "medium",
+					// The most tokens the model may think in one reply, sent as
+					// thinking_budget_tokens (llama.cpp's llama-server), so it
+					// does not think until no room is left to answer.
+					// openai-compat providers only. 0: no limit from Rho.
+					"thinking_budget": 0,
+					// Replace compaction.reserve and compaction.keep_recent for
+					// this model, for example a smaller reserve on a 32K model.
+					// 0: the global value.
+					"compaction_reserve":     0,
+					"compaction_keep_recent": 0,
 					// US dollars per million tokens, for cost tracking. Unset: no
 					// cost shown.
 					"pricing": {

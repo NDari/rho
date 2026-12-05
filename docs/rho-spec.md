@@ -225,7 +225,7 @@ For models or gateways without native tool calls, `tool_format = "xml"` (on a pr
 Implementation preference: use the **official Go SDKs** (or a widely used, well-maintained client library) per provider. Hand-written HTTP + SSE clients only where no good library exists.
 
 ### Models config
-Models are listed under their provider (`providers.NAME.models`). Per model: `id` (unique across providers), `name`, `context_window`, `max_output`, `supports_images`, `supports_thinking`, `reasoning_effort` (`low`, `medium`, `high`; `xhigh` and `max` on Anthropic), optional pricing (for cost display), and the XML tool options (`tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences`), which default to the provider's. Local servers often don't report context size, so it's always configurable. `default_model` picks the model for new sessions; without it, the first model of the first provider by name.
+Models are listed under their provider (`providers.NAME.models`). Per model: `id` (unique across providers), `name`, `context_window`, `max_output`, `supports_images`, `supports_thinking`, `reasoning_effort` (`low`, `medium`, `high`; `xhigh` and `max` on Anthropic), `thinking_budget` (a cap on the reply's thinking tokens, sent as `thinking_budget_tokens` for llama.cpp; openai-compat only, an error on other providers), `compaction_reserve` and `compaction_keep_recent` (replace the global compaction values for the model, §8), optional pricing (for cost display), and the XML tool options (`tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences`), which default to the provider's. Local servers often don't report context size, so it's always configurable. `default_model` picks the model for new sessions; without it, the first model of the first provider by name.
 
 ### Mid-session switching
 - `/model` switches the model for subsequent requests; recorded as a `model_change` entry.
@@ -291,6 +291,7 @@ Walk from the current leaf to the root. If a `compaction` entry lies on the path
 ## 8. Compaction
 
 - **Automatic.** Triggered when estimated context tokens exceed `context_window - reserve` (`compaction.reserve`, default 16000 tokens).
+- **Per model.** A model's `compaction_reserve` and `compaction_keep_recent` replace `compaction.reserve` and `compaction.keep_recent` while it is in use, so a 32K and a 128K model can share a config.
 - Token estimate: last provider-reported usage + rough estimate (chars/4) for newer entries. Thinking that is not sent back (all plain thinking text; only opaque encrypted reasoning is replayed) is left out: when the last response had such thinking, its input tokens are used and the rest of the response is estimated, since its output tokens count the thinking too.
 - Process: summarize everything before a cut point, keeping roughly the most recent 20k tokens verbatim (cut at a turn boundary, never inside a tool call/result pair). Append a `compaction` entry.
 - The summary is requested at the end of the conversation itself, with the same system prompt and tools, so the provider's prompt cache covers everything except the instruction. If the model calls a tool, returns nothing, or the request overflows, Rho retries once with a plain transcript (long tool results shortened) and shows a notice.

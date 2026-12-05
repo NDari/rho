@@ -286,6 +286,8 @@ Each provider lists its models in `models`:
 | `context_window`, `max_output` | token limits (default 128000 and 16384); local servers often don't report the context window, so set it |
 | `supports_images`, `supports_thinking` | what the model can do |
 | `reasoning_effort` | `low`, `medium` or `high`, or `xhigh` and `max` on Anthropic, for models that support it |
+| `thinking_budget` | the most tokens the model may think in one reply, sent as `thinking_budget_tokens` (llama.cpp's `llama-server`; openai-compat providers only); see [Local models](#local-models) |
+| `compaction_reserve`, `compaction_keep_recent` | replace `compaction.reserve` and `compaction.keep_recent` for this model (0, the default, uses the global value) |
 | `pricing` | US dollars per million tokens (`input`, `output`, `cache_read`, `cache_write`), for cost tracking |
 | `tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences` | override the provider's, see below |
 
@@ -325,7 +327,19 @@ The tool descriptions are part of every request. They sit at the start of the pr
 
 - llama.cpp's `llama-server` needs `--jinja` for tool calling. It listens on port 9931 by default; versions before the switch use 8080 (or set `--port`).
 - Tool-calling quality varies a lot between models; small models often struggle with the `edit` tool's exact matching.
-- Smaller context windows mean more frequent compaction. Set `context_window` to the server's actual context size (for llama.cpp, the `-c` value).
+- Smaller context windows mean more frequent compaction. Set `context_window` to the server's actual context size (for llama.cpp, the `-c` value). When models with different windows share a config, `compaction_reserve` and `compaction_keep_recent` on a model replace the global `compaction` values for it, for example a smaller reserve and keep for a 32K model.
+- A thinking model can think until no room is left to answer. `thinking_budget` on the model caps the thinking of each reply: Rho sends it as `thinking_budget_tokens`, and `llama-server` ends the thinking there and lets the model answer. It needs `--reasoning on` (or the model's default) on the server, and replaces a server-wide `--reasoning-budget` for that model. It applies to compaction summaries too.
+
+```jsonc
+{
+	"id":                     "local",
+	"context_window":         32768,
+	"supports_thinking":      true,
+	"thinking_budget":        8192,
+	"compaction_reserve":     6000,
+	"compaction_keep_recent": 8000,
+}
+```
 
 ## Themes
 

@@ -1071,6 +1071,7 @@ func (a *Agent) requestWith(msgs []provider.Message, aside bool, ts []tools.Tool
 		Tools:           specs,
 		MaxTokens:       model.MaxOutput,
 		ReasoningEffort: model.ReasoningEffort,
+		ThinkingBudget:  model.ThinkingBudget,
 		SupportsImages:  model.SupportsImages,
 		Thinking:        model.SupportsThinking,
 		CacheKey:        a.cacheKey(model),
@@ -1469,7 +1470,7 @@ func (a *Agent) maybeCompact(ctx context.Context) error {
 	cv := a.Session().BuildContext()
 	tokens := a.EstimateContext(cv)
 	model := a.Model()
-	cc := a.Config().Compaction
+	cc := a.Config().Compaction.For(model)
 	if !cc.AutoEnabled() || !compact.ShouldCompact(tokens, model.ContextWindow, cc.Reserve) {
 		return nil
 	}
@@ -1484,7 +1485,7 @@ const summaryGuess = 2000
 // compaction keeps would not.
 func (a *Agent) compactionRaisesLimit(limit int) bool {
 	model := a.Model()
-	cc := a.Config().Compaction
+	cc := a.Config().Compaction.For(model)
 	tokens, _ := a.estimateContext(a.Session().BuildContext())
 	after := min(tokens, compact.KeepTokens(cc.KeepRecent, model.ContextWindow, cc.Reserve)+1500+summaryGuess)
 	return compact.OutputLimit(model.MaxOutput, model.ContextWindow, after, after) > limit
@@ -1495,7 +1496,7 @@ func (a *Agent) compact(ctx context.Context, reason string) error {
 	cv := sess.BuildContext()
 	before := a.EstimateContext(cv)
 	model := a.Model()
-	cc := a.Config().Compaction
+	cc := a.Config().Compaction.For(model)
 	keep := compact.KeepTokens(cc.KeepRecent, model.ContextWindow, cc.Reserve)
 	if reason == "overflow" {
 		keep /= 2

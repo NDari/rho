@@ -207,12 +207,15 @@ func TestCompactionKeepsRecentTokens(t *testing.T) {
 	tests := []struct {
 		name     string
 		overflow bool
+		perModel bool   // set keep_recent on the model rather than globally
 		want     string // the first kept message
 	}{
 		// From the end: 4 ("go"), 1007, 2010, 3013 tokens reach 3000 at a2.
-		{"manual", false, "a2"},
+		{"manual", false, false, "a2"},
 		// 4, 1007, 2010 reach 1500 at u3.
-		{"overflow", true, "u3"},
+		{"overflow", true, false, "u3"},
+		// The model's compaction_keep_recent wins over the global value.
+		{"per model", false, true, "a2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,7 +223,14 @@ func TestCompactionKeepsRecentTokens(t *testing.T) {
 			a, _, _ := newTestAgent(t, fp)
 			cfg := a.Config()
 			cfg.Compaction.KeepRecent = 3000
+			if tt.perModel {
+				cfg.Compaction.KeepRecent = 50000
+				cfg.Models[0].CompactionKeepRecent = 3000
+			}
 			a.SetConfig(cfg)
+			if err := a.SetModel("m"); err != nil {
+				t.Fatal(err)
+			}
 			s := a.Session()
 			ids := map[string]string{}
 			for _, n := range []string{"u1", "a1", "u2", "a2", "u3", "a3"} {

@@ -98,7 +98,7 @@ func TestSummarize(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fp := fake.New("fake", tt.step)
-			model := config.Model{ID: "local", Name: "served-name", Provider: "fake", MaxOutput: tt.maxOutput, ReasoningEffort: "low"}
+			model := config.Model{ID: "local", Name: "served-name", Provider: "fake", MaxOutput: tt.maxOutput, ReasoningEffort: "low", ThinkingBudget: 512}
 			got, u, err := Summarize(context.Background(), fp, model, conversation(), "KEEP FILE NAMES")
 			if tt.wantErr == "" && tt.wantIs == nil {
 				if err != nil {
@@ -132,8 +132,8 @@ func TestSummarize(t *testing.T) {
 				t.Fatalf("%d requests, want 1", len(fp.Requests))
 			}
 			req := fp.Requests[0]
-			if req.Model != "served-name" || req.MaxTokens != tt.wantMax || req.ReasoningEffort != "low" {
-				t.Errorf("request model=%q max=%d effort=%q, want served-name %d low", req.Model, req.MaxTokens, req.ReasoningEffort, tt.wantMax)
+			if req.Model != "served-name" || req.MaxTokens != tt.wantMax || req.ReasoningEffort != "low" || req.ThinkingBudget != 512 {
+				t.Errorf("request model=%q max=%d effort=%q budget=%d, want served-name %d low 512", req.Model, req.MaxTokens, req.ReasoningEffort, req.ThinkingBudget, tt.wantMax)
 			}
 			if len(req.Tools) != 0 {
 				t.Errorf("summary request offers %d tools, want none", len(req.Tools))

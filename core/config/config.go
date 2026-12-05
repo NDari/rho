@@ -157,6 +157,15 @@ type Model struct {
 	SupportsThinking bool     `json:"supports_thinking"`
 	ReasoningEffort  string   `json:"reasoning_effort"`
 	Pricing          *Pricing `json:"pricing"`
+	// ThinkingBudget caps the tokens the model may think in one reply,
+	// sent as thinking_budget_tokens (llama.cpp's llama-server; only
+	// openai-compat providers). 0 sends no cap.
+	ThinkingBudget int `json:"thinking_budget"`
+	// CompactionReserve and CompactionKeepRecent replace compaction.reserve
+	// and compaction.keep_recent for this model, so models with different
+	// context windows can compact differently. 0 uses the global value.
+	CompactionReserve    int `json:"compaction_reserve"`
+	CompactionKeepRecent int `json:"compaction_keep_recent"`
 
 	// ToolFormat is "native" (the API's tool calling, the default) or
 	// "xml": tools are described in the prompt and the model calls them by
@@ -258,6 +267,18 @@ type Compaction struct {
 
 // AutoEnabled reports whether automatic compaction is on.
 func (c Compaction) AutoEnabled() bool { return c.Auto == nil || *c.Auto }
+
+// For returns the compaction settings for model m: its own reserve and
+// keep_recent where it sets them, else these.
+func (c Compaction) For(m Model) Compaction {
+	if m.CompactionReserve > 0 {
+		c.Reserve = m.CompactionReserve
+	}
+	if m.CompactionKeepRecent > 0 {
+		c.KeepRecent = m.CompactionKeepRecent
+	}
+	return c
+}
 
 // Extensions configures the extension manager.
 type Extensions struct {
@@ -717,8 +738,15 @@ func (c Config) Validate() error {
 			errs = append(errs, fmt.Errorf("model %q defined twice", m.ID))
 		}
 		seen[m.ID] = true
-		if _, ok := c.Providers[m.Provider]; !ok {
+		p, ok := c.Providers[m.Provider]
+		if !ok {
 			errs = append(errs, fmt.Errorf("model %q: unknown provider %q", m.ID, m.Provider))
+		}
+		if m.ThinkingBudget < 0 || m.CompactionReserve < 0 || m.CompactionKeepRecent < 0 {
+			errs = append(errs, fmt.Errorf("model %q: thinking_budget, compaction_reserve and compaction_keep_recent must not be negative", m.ID))
+		}
+		if ok && m.ThinkingBudget > 0 && p.Type != ProviderOpenAICompat {
+			errs = append(errs, fmt.Errorf("model %q: thinking_budget is only sent to openai-compat providers, not %s", m.ID, p.Type))
 		}
 		errs = append(errs, checkToolOptions("model "+strconv.Quote(m.ID), m.ToolFormat, m.SystemPromptIn, m.DecodeEntities)...)
 	}

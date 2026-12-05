@@ -147,6 +147,7 @@ func Summarize(ctx context.Context, prov provider.Provider, model config.Model, 
 			"Here is the conversation to summarize:\n\n<conversation>\n" + transcript + "\n</conversation>\n\n" + instructions)},
 		MaxTokens:       min(max(model.MaxOutput, 1024), 8192),
 		ReasoningEffort: model.ReasoningEffort,
+		ThinkingBudget:  model.ThinkingBudget,
 	}
 	resp, err := prov.Stream(ctx, req, func(provider.StreamEvent) {})
 	if err != nil {

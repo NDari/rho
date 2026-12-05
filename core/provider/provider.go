@@ -24,7 +24,10 @@ type Request struct {
 	Tools           []ToolSpec
 	MaxTokens       int
 	ReasoningEffort string
-	SupportsImages  bool
+	// ThinkingBudget, when above 0, caps the thinking tokens of the reply
+	// (sent as thinking_budget_tokens by the Chat Completions adapter).
+	ThinkingBudget int
+	SupportsImages bool
 	// Thinking asks a provider that controls thinking per request
 	// (Anthropic's) to turn it on; the model's supports_thinking.
 	Thinking bool

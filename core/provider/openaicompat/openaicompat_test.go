@@ -262,6 +262,25 @@ func TestIsConnReset(t *testing.T) {
 	}
 }
 
+func TestThinkingBudgetSent(t *testing.T) {
+	for _, budget := range []int{0, 2048} {
+		var bodies []map[string]any
+		srv := sseServer(t, []string{chunk(`{"content":"ok"}`, "stop")}, &bodies)
+		p := New(Options{Name: "test", BaseURL: srv.URL})
+		if _, err := p.Stream(context.Background(), provider.Request{Model: "m", Messages: []provider.Message{provider.UserText("hi")}, ThinkingBudget: budget}, func(provider.StreamEvent) {}); err != nil {
+			t.Fatal(err)
+		}
+		srv.Close()
+		got, sent := bodies[0]["thinking_budget_tokens"]
+		if budget == 0 && sent {
+			t.Errorf("thinking_budget_tokens sent without a budget: %v", got)
+		}
+		if budget > 0 && got != float64(budget) {
+			t.Errorf("thinking_budget_tokens = %v, want %d", got, budget)
+		}
+	}
+}
+
 func TestPromptCacheKeySent(t *testing.T) {
 	for _, api := range []string{"chat", "responses"} {
 		for _, key := range []string{"", "rho-0123"} {

@@ -385,6 +385,46 @@ func TestProviderCacheSettings(t *testing.T) {
 	}
 }
 
+func TestModelThinkingAndCompaction(t *testing.T) {
+	tests := []struct {
+		name, file string
+		wantErr    string
+		reserve    int
+		keep       int
+		budget     int
+	}{
+		{name: "unset uses the global values", file: `{"providers": {"openai": {"models": [{"id": "m"}]}}}`, reserve: 16000, keep: 20000},
+		{name: "set", file: `{"compaction": {"reserve": 30000}, "providers": {"openai": {"models": [{"id": "m", "thinking_budget": 4096, "compaction_reserve": 8000, "compaction_keep_recent": 6000}]}}}`, reserve: 8000, keep: 6000, budget: 4096},
+		{name: "only keep_recent", file: `{"compaction": {"reserve": 30000}, "providers": {"openai": {"models": [{"id": "m", "compaction_keep_recent": 6000}]}}}`, reserve: 30000, keep: 6000},
+		{name: "negative", file: `{"providers": {"openai": {"models": [{"id": "m", "compaction_reserve": -1}]}}}`, wantErr: "must not be negative"},
+		{name: "budget on anthropic", file: `{"providers": {"anthropic": {"models": [{"id": "m", "thinking_budget": 4096}]}}}`, wantErr: "thinking_budget is only sent to openai-compat providers"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			write(t, filepath.Join(home, FileName), tt.file)
+			cfg, _, err := Load(Paths{Home: home})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := cfg.ResolveModel("m")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cc := cfg.Compaction.For(m)
+			if cc.Reserve != tt.reserve || cc.KeepRecent != tt.keep || m.ThinkingBudget != tt.budget {
+				t.Errorf("reserve %d, keep_recent %d, budget %d; want %d, %d, %d", cc.Reserve, cc.KeepRecent, m.ThinkingBudget, tt.reserve, tt.keep, tt.budget)
+			}
+		})
+	}
+}
+
 func TestApprovalConfig(t *testing.T) {
 	tests := []struct {
 		name, global, project string
