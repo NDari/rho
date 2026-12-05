@@ -31,7 +31,7 @@ var guides = []struct {
 func Build(s Source) Manual {
 	var m Manual
 	m.Pages = append(m.Pages,
-		Page{Name: "commands", Title: "Commands", Summary: "every slash command, prompt template, extension command and : command", Aliases: []string{"slash commands"}, Body: commandsPage(s)},
+		Page{Name: "commands", Title: "Commands", Summary: "every slash command (built-in, prompt template, extension) and colon command", Aliases: []string{"slash commands", "colon commands"}, Body: commandsPage(s)},
 		Page{Name: "keys", Title: "Keys", Summary: "key bindings", Aliases: []string{"keybindings", "key bindings", "keys"}, Body: keysPage(s)},
 		Page{Name: "settings", Title: "Settings", Summary: "every config key: what it does, its default and its value now", Aliases: []string{"config"}, Body: settingsPage(s)},
 		Page{Name: "models", Title: "Models", Summary: "the providers and models configured", Aliases: []string{"providers"}, Body: modelsPage(s)},
@@ -114,8 +114,8 @@ func overviewPage(s Source, m Manual) string {
 	for _, c := range allCommands(s) {
 		fmt.Fprintf(&b, "| /%s | %s |\n", c.Name, cell(c.Description))
 	}
-	if cmds := userCommands(s); len(cmds) > 0 {
-		b.WriteString("\n**Your commands** (`tui.commands`, run in the TUI)\n\n| Command | What it does |\n|---|---|\n")
+	if cmds := colonCommands(s); len(cmds) > 0 {
+		b.WriteString("\n**Colon commands** (`tui.commands`, run in the TUI)\n\n| Command | What it does |\n|---|---|\n")
 		for _, c := range cmds {
 			fmt.Fprintf(&b, "| :%s | %s |\n", c.Name, cell(c.Description))
 		}
@@ -127,15 +127,15 @@ func overviewPage(s Source, m Manual) string {
 	return b.String()
 }
 
-// userCommand is a : command with its command line.
-type userCommand struct {
+// colonCommand is a colon command with its command line.
+type colonCommand struct {
 	Name, Description, Run string
 	Pause                  bool
 }
 
-func userCommands(s Source) []userCommand {
-	var out []userCommand
-	for name, c := range s.UserCommands {
+func colonCommands(s Source) []colonCommand {
+	var out []colonCommand
+	for name, c := range s.ColonCommands {
 		if c.Run == "" {
 			continue // ignored, with a warning at start
 		}
@@ -143,7 +143,7 @@ func userCommands(s Source) []userCommand {
 		if desc == "" {
 			desc = "run " + c.Run
 		}
-		out = append(out, userCommand{name, desc, c.Run, c.Pause == nil || *c.Pause})
+		out = append(out, colonCommand{name, desc, c.Run, c.Pause == nil || *c.Pause})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -180,10 +180,10 @@ func commandsPage(s Source) string {
 			fmt.Fprintf(&b, "| /%s | %s | %s |\n", c.Name, cell(c.Description), cell(c.Extension))
 		}
 	}
-	b.WriteString("\n## Your commands\n\n")
-	cmds := userCommands(s)
+	b.WriteString("\n## Colon commands\n\n")
+	cmds := colonCommands(s)
 	if len(cmds) == 0 {
-		b.WriteString("None. `tui.commands` in the global config adds `:name` commands that run a program in the terminal (see the Commands section of the configuration guide).\n")
+		b.WriteString("None. `tui.commands` in the global config adds colon commands, shell lines saved under a name (`:name`) that run a program in the terminal (see the Colon commands section of the configuration guide).\n")
 	} else {
 		b.WriteString("Set in `tui.commands` of the global config; they run in the TUI. Type `:name` and any arguments.\n\n| Command | What it does | Runs | Waits for a key |\n|---|---|---|---|\n")
 		for _, c := range cmds {
@@ -381,7 +381,7 @@ func settingsPage(s Source) string {
 			fmt.Fprintf(&b, "- Default: %s\n", value(d))
 		}
 	}
-	b.WriteString("\n## Edited in the file\n\n- `tui.commands`: your `:name` commands; the Commands page lists them and the configuration guide explains them.\n- `tui.keybindings`: reserved, not applied yet.\n")
+	b.WriteString("\n## Edited in the file\n\n- `tui.commands`: your colon commands (`:name`); the Commands page lists them and the configuration guide explains them.\n- `tui.keybindings`: reserved, not applied yet.\n")
 	return b.String()
 }
 

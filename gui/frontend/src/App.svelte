@@ -65,7 +65,7 @@
 
   let extraCommands: Command[] = $state([]);
   // The commands of tui.commands (:name), listed but run only in the TUI.
-  let userCommands: Command[] = $state([]);
+  let colonCommands: Command[] = $state([]);
   const commands = $derived(
     [...builtin, ...extraCommands.map((c) => ({ name: c.name, description: c.description }))].sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -263,9 +263,9 @@
       const name = text.slice(1).split(/\s/, 1)[0];
       store.notice(
         "error",
-        userCommands.some((c) => c.name === name)
+        colonCommands.some((c) => c.name === name)
           ? `:${name} runs in a terminal, which the GUI does not have; use it in the TUI (start with :: to send a message that begins with a colon)`
-          : `No command :${name} in tui.commands (start with :: to send a message that begins with a colon)`,
+          : `No colon command :${name} in tui.commands (start with :: to send a message that begins with a colon)`,
       );
       return;
     }
@@ -462,7 +462,7 @@
 - ↑/↓ on the first/last line: prompt history · Tab: accept a completion · Esc: hide completions
 - @path attaches a file · start a message with // to send a literal slash
 - \`! \` (with a space) at the start: run the line in your shell; its output goes to the model with your next message. Esc stops it or leaves the mode, Ctrl+X removes the last output
-- \`:name\` runs one of your commands (tui.commands) in the TUI; the GUI has no terminal for them. Start with :: to send a message that begins with a colon
+- \`:name\` runs a colon command (a shell line saved in tui.commands) in the TUI; the GUI has no terminal for them. Start with :: to send a message that begins with a colon
 - Click a tool card's header to expand or collapse it`;
 
   const docsKeys = `**Docs (/docs)**
@@ -474,7 +474,7 @@
   // openDocs opens the docs at a topic, if given.
   async function openDocs(topic: string) {
     const intro =
-      "These pages describe Rho as it runs here: your commands, settings, models, tools and extensions, then the guides. " +
+      "These pages describe Rho as it runs here: its commands, settings, models, tools and extensions, then the guides. " +
       "Pick a page on the left, search every page with the field at the top (Enter for the next match), and press Esc to return. " +
       "`/docs TOPIC` opens a page or the section about a command or setting, such as `/docs tree` or `/docs bash.timeout`.";
     const view = await call(
@@ -735,7 +735,7 @@
 
   async function loadCommands() {
     extraCommands = (await call(Bridge.Commands())) ?? [];
-    userCommands = (await call(Bridge.UserCommands())) ?? [];
+    colonCommands = (await call(Bridge.ColonCommands())) ?? [];
   }
 
   function globalKey(e: KeyboardEvent) {
@@ -885,7 +885,7 @@
     busy={store.busy}
     aside={!!store.state?.aside}
     {commands}
-    {userCommands}
+    {colonCommands}
     attached={store.attached}
     running={store.runningCommand}
     files={(p) => Bridge.Files(p)}

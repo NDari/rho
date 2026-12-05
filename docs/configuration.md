@@ -66,7 +66,7 @@ Rho asks GitHub for the latest release at most once a day, when the TUI or the G
 		"side_by_side_width": 160,   // show diffs side by side at this terminal width or more
 		"show_thinking":      false, // start with thinking expanded (ctrl+t toggles)
 		"mouse_select":       true,  // drag to select text and copy it, click in the input to move the cursor; false: the terminal's own selection
-		"commands":           {},    // slash commands that run a program; see Commands
+		"commands":           {},    // colon commands (:name) that run a program; see Colon commands
 	},
 
 	"compaction": {
@@ -101,7 +101,7 @@ Rho has seven built-in tools: `read`, `write`, `edit` and `bash`, offered by def
 - Whenever `bash` is not offered, `grep`, `find` and `ls` are added unless disabled. A read-only assistant is `--tools read`. An extension tool with one of those names replaces the built-in one, unless you listed the built-in yourself.
 - Side conversations (`/aside`) always get the read-only built-ins that are not disabled.
 - A project's `.rho/config.jsonc` can add to `tools.disabled` but cannot set `tools.enabled`.
-- `bash` runs commands with `bash`, or `sh` when there is no `bash`, found on the `PATH`; on Windows it looks for Git Bash. `bash.shell` (global config only) names another shell. On Windows it is also the shell for `/shell`, `:` commands and shell lines.
+- `bash` runs commands with `bash`, or `sh` when there is no `bash`, found on the `PATH`; on Windows it looks for Git Bash. `bash.shell` (global config only) names another shell. On Windows it is also the shell for `/shell`, colon commands and shell lines.
 
 For example, to also offer the search tools in normal sessions:
 
@@ -113,9 +113,9 @@ For example, to also offer the search tools in normal sessions:
 }
 ```
 
-## Commands
+## Colon commands
 
-`tui.commands` adds commands to the TUI (not the GUI, which lists them as unavailable) that run a program in the terminal, as `/shell` does, and return to Rho when it exits. You run one by typing a colon and its name at the start of the input (`:diff`); typing `:` lists them. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
+A colon command is a shell line saved under a name. `tui.commands` adds them to the TUI (not the GUI, which lists them as unavailable): each runs a program in the terminal, as `/shell` does, and returns to Rho when it exits. You run one by typing a colon and its name at the start of the input (`:diff`); typing `:` lists them. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
 
 ```jsonc
 {
@@ -134,7 +134,7 @@ For example, to also offer the search tools in normal sessions:
 - Rho waits for a key after the program exits, so you can read its output. Set `"pause": false` for interactive programs that you quit yourself.
 - `description` is shown in completion and `/docs`; without one, the command line is.
 - A name starts with a letter and has no spaces. A name that doesn't, or a command without `run`, gets a warning at start and is ignored. Names can be the same as slash commands: `:model` and `/model` are different commands.
-- `:name` counts only at the start of the input. A name that is not one of your commands gives an error and nothing is sent. To send a message that starts with a colon and a letter, start it with `::` or press Esc, which turns the line into an ordinary message; in the middle of a message, `:diff` is ordinary text.
+- `:name` counts only at the start of the input. A name that is not one of your colon commands gives an error and nothing is sent. To send a message that starts with a colon and a letter, start it with `::` or press Esc, which turns the line into an ordinary message; in the middle of a message, `:diff` is ordinary text.
 - `/shell COMMAND` runs a command line once, the same way.
 
 To run a command line and give its output to the model instead, start the input with `!` and a space: see [Shell lines](#shell-lines).
@@ -147,8 +147,8 @@ The output does not start a turn. It is attached to the next message you send, a
 
 - `!cmd` without a space is an ordinary message.
 - Esc stops a running command; otherwise it leaves shell mode (or turns a `:` line into a message) and keeps the text as a message. Backspace in an empty shell line also leaves the mode.
-- Up and Down in shell mode go through earlier shell lines only, and in a `:` line through earlier commands only.
-- The line runs without a terminal, so interactive programs belong in `/shell` or a `:` command.
+- Up and Down in shell mode go through earlier shell lines only, and in a `:` line through earlier colon commands only.
+- The line runs without a terminal, so interactive programs belong in `/shell` or a colon command.
 - Shell lines need no approval: you typed them. Extensions see the output in their `user_message` hook when the message is sent, as attachments they cannot change.
 
 ## Approval

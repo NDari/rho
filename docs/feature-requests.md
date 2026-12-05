@@ -162,7 +162,7 @@ Possible GUI additions: a list of recent project folders (the folders that have 
 
 ## 9. Custom commands that run a program (TUI)
 
-**Done.** `tui.commands` in the global config adds commands that run a program in place of the TUI, as `/shell` does, such as `:diff` for `git diff | bat` or `:log` for `tig` (`/diff` and `/log` before item 20), so Rho needs no diff viewer of its own; `/shell COMMAND` runs a command line once. See [configuration.md](configuration.md#commands) and spec §10.
+**Done.** `tui.commands` in the global config adds commands that run a program in place of the TUI, as `/shell` does, such as `:diff` for `git diff | bat` or `:log` for `tig` (`/diff` and `/log` before item 20), so Rho needs no diff viewer of its own; `/shell COMMAND` runs a command line once. See [configuration.md](configuration.md#colon-commands) and spec §10.
 
 Decided while discussing it:
 
@@ -197,7 +197,7 @@ Open: insert at the cursor or replace the input (maybe `"output": "replace"` as 
 
 ## 12. Command output attached to or sent as a message
 
-**To discuss.** Two more output modes for `:` commands:
+**To discuss.** Two more output modes for colon commands:
 
 - `"output": "attach"`: keep the output and attach it to the next message, shown in the input area as an attachment. For example `:test` runs the tests, then the user types "fix these". `! ` lines (item 20) already do this for a typed line, so this can reuse their attachment: the `<command>` block, the limits of the `bash` tool, the list above the input and Ctrl+X.
 - `"output": "send"`: send the output as a message at once.
@@ -208,7 +208,7 @@ This is what item 9 left out ("the session sees nothing"), but per command and o
 
 **To discuss.** A per-command `"mode": "background"` runs the command without taking the terminal. Rho keeps running and shows the output as a notice in the transcript when the command ends (or only on failure).
 
-Examples: a build, `notify-send`, a sync script. It also lets the GUI run commands, since it needs no terminal (today it lists `:` commands as unavailable, item 20), and with item 11 a background command can fill the input.
+Examples: a build, `notify-send`, a sync script. It also lets the GUI run commands, since it needs no terminal (today it lists colon commands as unavailable, item 20), and with item 11 a background command can fill the input.
 
 Open: whether a running background command shows in the status bar; cancelling one; a time limit; whether its output is kept anywhere after the notice.
 
@@ -257,7 +257,7 @@ RPC mode (`rpcmode/`, spec §11) already has a protocol for other programs to dr
 
 ## 20. Prefixes: `/` for Rho, `:` for commands, `!` for shell lines
 
-**Done.** See [configuration.md](configuration.md#shell-lines), spec §10 and §18. In the GUI, `:name` commands are listed but need a terminal, so they run only in the TUI. Before this, one `/` namespace held built-in commands, prompt templates, extension commands and the commands of `tui.commands` (item 9), so a name clash needed a rule (built-ins won, with a warning). Giving whatever runs a program its own prefix separates them:
+**Done.** See [configuration.md](configuration.md#shell-lines), spec §10 and §18. In the GUI, colon commands are listed but need a terminal, so they run only in the TUI. Before this, one `/` namespace held built-in commands, prompt templates, extension commands and the commands of `tui.commands` (item 9), so a name clash needed a rule (built-ins won, with a warning). Giving whatever runs a program its own prefix separates them:
 
 - **`/`** talks to Rho: built-in commands, prompt templates and extension commands.
 - **`:name args`** runs a configured command (`:diff main`) in the terminal, as `/diff` did before.
@@ -265,7 +265,7 @@ RPC mode (`rpcmode/`, spec §11) already has a protocol for other programs to dr
 
 Why:
 
-- **Security:** a leading `:` or `! ` shows that a program will run, and no `/` command can run one. A clash can no longer turn a Rho command into a program, and project commands (item 16) could not shadow a built-in.
+- **Security:** a leading `:` or `! ` shows that a program will run, and no `/` command can run one. A clash can no longer turn a slash command into a program, and project commands (item 16) could not shadow a built-in.
 - **Ergonomics:** the namespaces can't collide, so the "built-ins win" rule and its warning go away; each prefix gets its own short list.
 
 Decisions:
@@ -277,14 +277,14 @@ Decisions:
 - **Output limits:** as for the `bash` tool: `bash.timeout`, the last 2000 lines or 50 KB, the full output in a temporary file. ANSI color codes are stripped from what the model gets.
 - **In the session:** the attachment is a text block in the user message (`<command line="..." exit="N">`), as `@file` contents are, so the session format does not change. The transcript, a resumed session and the HTML export show it as a command card.
 - **No approval and no tool hooks:** the user typed the command. Extensions see the attachment in `user_message` when the message is sent.
-- **Interactive programs** use `/shell`, `/shell COMMAND` or a `:` command; `! ` never gets a terminal.
+- **Interactive programs** use `/shell`, `/shell COMMAND` or a colon command; `! ` never gets a terminal.
 - **`:` mode:** the input changes color (a different one from `! `) once the line starts with `:` and a letter and the name matches a command or the start of one. The `:` stays visible, with a fuzzy-matched list of the configured commands below it. `:word` that names no command gives an error and is not sent, so a typo never reaches the model; `::` at the start sends the rest as written. `:)` (no letter after the colon) is sent as written.
 - **Esc:** kills a running `! ` command; otherwise, in `! ` or `:` mode, leaves the mode and keeps the text as an ordinary message; otherwise cancels the turn as today. Backspace in an empty `! ` input also leaves the mode.
 - **History:** one history file. Lines are saved with their prefix, so recalling one restores its mode; when the input starts with `! ` or `:`, Up and Down step only through lines with that prefix.
 - **Colors:** the theme's warning color for `! ` and its tool-name color for `:` (the accent was already the border while the agent works), to adjust after trying them.
 - **Search:** fuzzy matching (a library such as `sahilm/fuzzy`) for the `:` list and for `/` completion, with prefix matches first.
-- **Frontends:** running a `! ` line and building the attachment live in `core/app`, so the GUI behaves the same. In the GUI, `:` commands that need a terminal are shown disabled, with the reason, until background commands (item 13). Headless and RPC modes send prompt text as written: the prefixes are a feature of the input box.
-- **Item 12** (`"output": "attach"` for `:` commands) can reuse the `! ` attachment.
+- **Frontends:** running a `! ` line and building the attachment live in `core/app`, so the GUI behaves the same. In the GUI, colon commands that need a terminal are shown disabled, with the reason, until background commands (item 13). Headless and RPC modes send prompt text as written: the prefixes are a feature of the input box.
+- **Item 12** (`"output": "attach"` for colon commands) can reuse the `! ` attachment.
 
 ### Suggested order (items 10 to 19)
 

@@ -92,7 +92,7 @@ func testSource(t *testing.T, global string) Source {
 	}
 	cfg, _, _ := config.Load(p)
 	return Source{
-		UserCommands: cfg.TUI.Commands,
+		ColonCommands: cfg.TUI.Commands,
 		Frontend: Frontend{
 			Name: "TUI", Intro: "Move with the keys.", Quick: "- enter: send", Keys: "| key | action |\n|---|---|\n| enter | send |",
 			Commands: []Command{{"model", "switch model"}, {"docs", "browse the docs"}},

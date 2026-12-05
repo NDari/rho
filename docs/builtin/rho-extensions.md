@@ -20,7 +20,7 @@ You are running inside Rho, a coding agent harness. Its documentation is install
 
 1. **Instructions only:** `AGENTS.md` (project or `~/.rho/`), `APPEND_SYSTEM.md`, or a skill in `~/.rho/skills/<name>/SKILL.md`.
 2. **A reusable prompt:** a template in `~/.rho/prompts/<name>.md`, used as `/<name>`.
-3. **Settings:** `~/.rho/config.jsonc` (models, tools, compaction). To run a program from the TUI, such as a pager over `git diff`, add a `:name` command to `tui.commands` instead of writing an extension.
+3. **Settings:** `~/.rho/config.jsonc` (models, tools, compaction). To run a program from the TUI, such as a pager over `git diff`, add a colon command (`:name`) to `tui.commands` instead of writing an extension.
 4. **Behavior:** an extension. It can add tools and slash commands, block or rewrite tool calls (`before_tool_call`, `after_tool_call`), rewrite or block user messages (`user_message`), change what the model sees on each request (`before_request`), and supply compaction summaries (`before_compaction`).
 
 ## Writing an extension

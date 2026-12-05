@@ -14,7 +14,7 @@
     busy,
     aside,
     commands,
-    userCommands,
+    colonCommands,
     attached,
     running,
     draft = $bindable(),
@@ -29,7 +29,7 @@
     aside: boolean;
     commands: CommandInfo[];
     /** The commands of tui.commands, run as :name. */
-    userCommands: CommandInfo[];
+    colonCommands: CommandInfo[];
     /** Output of "! " lines that goes with the next message. */
     attached: CommandOutput[];
     /** A "! " line is running. */
@@ -117,7 +117,7 @@
     if (!colonLine) return false;
     const m = /^:(\S*)(\s?)/.exec(value)!;
     const name = m[1].toLowerCase();
-    return userCommands.some((c) => (m[2] ? c.name.toLowerCase() === name : c.name.toLowerCase().startsWith(name)));
+    return colonCommands.some((c) => (m[2] ? c.name.toLowerCase() === name : c.name.toLowerCase().startsWith(name)));
   });
 
   // The @path being typed before the caret, if any.
@@ -152,7 +152,7 @@
     }
     const u = /^:(\S*)$/.exec(value);
     if (u && !literal && (u[1] === "" || colonLine)) {
-      return matchCommands(u[1], userCommands)
+      return matchCommands(u[1], colonCommands)
         .slice(0, 12)
         .map((c) => ({ label: ":" + c.name, detail: c.description, insert: ":" + c.name + " ", start: 0, disabled: true }));
     }
@@ -304,7 +304,7 @@
     shell
       ? "! shell · the output goes to the model with your next message · Esc: leave"
       : colonMatch
-        ? ":command runs in a terminal, which the GUI does not have yet · Esc: send as a message"
+        ? "Colon commands run in a terminal, which the GUI does not have yet · Esc: send as a message"
         : "",
   );
 </script>

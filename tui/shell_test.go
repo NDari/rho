@@ -44,10 +44,10 @@ func TestSplitTyped(t *testing.T) {
 	}
 }
 
-func TestUserCommands(t *testing.T) {
+func TestColonCommandsConfig(t *testing.T) {
 	ok := config.Command{Run: "git diff"}
 	// Built-in names are fine: ":model" can't be mistaken for "/model".
-	cmds, warnings := userCommands(map[string]config.Command{
+	cmds, warnings := colonCommands(map[string]config.Command{
 		"diff":  ok,
 		"model": ok,
 		"x/y":   ok,

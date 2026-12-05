@@ -75,10 +75,10 @@ func TestShellMode(t *testing.T) {
 
 func TestColonCommands(t *testing.T) {
 	m, ag := newTestModel(t, fake.Step{Text: "ok"}, fake.Step{Text: "ok"})
-	m.commands, _ = userCommands(map[string]config.Command{"diff": {Run: "git diff"}})
+	m.commands, _ = colonCommands(map[string]config.Command{"diff": {Run: "git diff"}})
 
 	typeText(m, ":di")
-	if !m.colonMatches() || !strings.Contains(inputLabel(m), ":command runs in the terminal") {
+	if !m.colonMatches() || !strings.Contains(inputLabel(m), "colon command: runs in the terminal") {
 		t.Errorf(":di: matches = %v, label = %q", m.colonMatches(), inputLabel(m))
 	}
 	if m.comp == nil || m.comp.items[0].title != ":diff" {
@@ -90,7 +90,7 @@ func TestColonCommands(t *testing.T) {
 	}
 	// An unknown command is an error and nothing is sent.
 	m.handleKey(press("enter"))
-	if n, ok := m.items[len(m.items)-1].(*noticeItem); !ok || !strings.Contains(n.text, "no command :nope") {
+	if n, ok := m.items[len(m.items)-1].(*noticeItem); !ok || !strings.Contains(n.text, "no colon command :nope") {
 		t.Errorf("last item = %+v", m.items[len(m.items)-1])
 	}
 	if m.busy {

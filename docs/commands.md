@@ -1,15 +1,17 @@
 # Commands
 
-Type `/` at the start of the input to run a command; completion lists them as you type and Tab accepts one. A command counts only at the start of the input: to send a message that begins with a slash, start it with `//`.
+Commands are named by how you type them:
 
-Besides the built-in commands below there are:
-
-- **Prompt templates:** markdown files in `~/.rho/prompts/` and `.rho/prompts/` become commands of their own (`/name args`), with `$ARGS`, `$1`, `$2`… replaced by the arguments.
-- **Extension commands:** extensions can add commands; `/extensions` shows which extension adds what.
-- **Your commands (`:name`):** `tui.commands` in the global config adds commands that run a program in the terminal, such as `:diff`. They run in the TUI only. See the Commands section of the configuration guide.
+- **Slash commands** (`/name`) are run by Rho. There are three kinds:
+  - **Built-in commands**, described below.
+  - **Prompt templates:** markdown files in `~/.rho/prompts/` and `.rho/prompts/` become commands of their own (`/name args`), with `$ARGS`, `$1`, `$2`… replaced by the arguments.
+  - **Extension commands:** extensions can add commands; `/extensions` shows which extension adds what.
+- **Colon commands** (`:name`) are shell lines you save under a name in `tui.commands` of the global config, such as `:diff` for `git diff $ARGS | bat`. They run in the TUI's terminal, so the GUI lists them but can't run them. See the Colon commands section of the configuration guide.
 - **Shell lines:** `!` and a space at the start of the input runs the line in your shell, and its output goes to the model with your next message.
 
-`/docs commands` (or `rho docs commands`) also lists the prompt templates, extension commands and your commands available here, with their descriptions.
+Type `/` or `:` at the start of the input to list the commands; completion narrows the list as you type and Tab accepts one. A command counts only at the start of the input: to send a message that begins with a slash or a colon, start it with `//` or `::`.
+
+`/docs commands` (or `rho docs commands`) also lists the prompt templates, extension commands and colon commands available here, with their descriptions.
 
 Most commands that change the conversation wait until the agent is idle: press Esc to cancel a turn first.
 

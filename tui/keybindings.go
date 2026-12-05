@@ -20,7 +20,7 @@ var keyBindings = []keyGroup{
 		{"ctrl+c", "clear the input; press twice to quit"},
 		{"ctrl+d", "quit (on empty input)"},
 	}},
-	{"Shell lines (! and a space at the start) and your commands (:name)", [][2]string{
+	{"Shell lines (! and a space at the start) and colon commands (:name)", [][2]string{
 		{"enter", "run the line; its output goes to the model with your next message"},
 		{"esc", "stop the running command; otherwise leave the mode and keep the text as a message"},
 		{"backspace on an empty shell line", "leave the mode"},

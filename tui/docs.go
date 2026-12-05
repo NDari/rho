@@ -19,11 +19,11 @@ const docsQuick = `- enter: send · shift+enter, alt+enter, ctrl+j: new line
 - ↑/↓ on the first/last line: prompt history · tab: accept completion
 - @path attaches a file · start a message with // to send a literal slash
 - ! and a space at the start runs a shell command; its output goes to the model with your next message (esc leaves, ctrl+x removes the last output)
-- :name runs one of your commands (tui.commands) · start a message with :: to send a literal colon
+- :name runs a colon command (a shell line saved in tui.commands) · start a message with :: to send a literal colon
 - Drag with the mouse to select text and copy it, or click in the input to move the cursor; shift+drag uses the terminal's own selection (or use /copy)`
 
 // docsIntro says how to move around the docs viewer.
-const docsIntro = "These pages describe Rho as it runs here: your commands, settings, models, tools and extensions, then the guides. " +
+const docsIntro = "These pages describe Rho as it runs here: its commands, settings, models, tools and extensions, then the guides. " +
 	"Tab and Shift+Tab move between pages, Ctrl+P (or g) lists every page and heading, Ctrl+F (or /) searches every page, and Esc returns to the session. " +
 	"`/docs TOPIC` opens a page or the section about a command or setting, such as `/docs tree` or `/docs bash.timeout`."
 

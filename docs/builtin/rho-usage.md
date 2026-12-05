@@ -8,7 +8,7 @@ description: How to use and configure Rho (the harness you are running in) - its
 You are running inside Rho, a coding agent harness. Its docs come as pages, and some pages describe Rho as it is set up in the current directory. Print them with the bash tool:
 
 - `rho docs` lists the pages.
-- `rho docs PAGE` prints a page: `commands` (every slash command, with the user's prompt templates and `:` commands), `keys`, `settings` (every config key with its description, default and value in effect), `models`, `tools`, `context` (the `AGENTS.md`, `SYSTEM.md` and skill files in effect), `your-extensions`, and the guides `configuration`, `extensions`, `gui`, `rpc` and `spec`.
+- `rho docs PAGE` prints a page: `commands` (every slash command, including prompt templates and extension commands, and the user's colon commands, `:name`), `keys`, `settings` (every config key with its description, default and value in effect), `models`, `tools`, `context` (the `AGENTS.md`, `SYSTEM.md` and skill files in effect), `your-extensions`, and the guides `configuration`, `extensions`, `gui`, `rpc` and `spec`.
 - `rho docs TOPIC` prints only the section about a command or setting, such as `rho docs tree`, `rho docs clear` or `rho docs bash.timeout`.
 
 `rho docs` starts no extensions, so for the tools and commands extensions add, point the user to `/docs` inside Rho, which shows the same pages with search. If `rho` is not on the path, the written guides are also in `{{DOCS}}` (`commands.md`, `configuration.md` and the others).

@@ -105,10 +105,10 @@ func (m *Model) shellCommand(line string, pause bool) (*shellCmd, error) {
 	return &shellCmd{Cmd: c, running: &m.shell, pause: pause}, nil
 }
 
-// userCommands returns the commands of tui.commands that can run, and
+// colonCommands returns the commands of tui.commands that can run, and
 // warnings for those that can't. A name starts with a letter, as ":name"
 // does on the input line, and has no spaces.
-func userCommands(cmds map[string]config.Command) (map[string]config.Command, []string) {
+func colonCommands(cmds map[string]config.Command) (map[string]config.Command, []string) {
 	names := make([]string, 0, len(cmds))
 	for n := range cmds {
 		names = append(names, n)
@@ -130,7 +130,7 @@ func userCommands(cmds map[string]config.Command) (map[string]config.Command, []
 	return out, warnings
 }
 
-// commandLine returns the command line for a user command: the arguments,
+// commandLine returns the command line for a colon command: the arguments,
 // as typed, replace $ARGS, $1… and ${1}…, or go at the end when it has
 // none of them.
 func commandLine(run, args string) string {

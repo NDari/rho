@@ -254,9 +254,9 @@ func commandsFromBlocks(blocks []provider.Block) []app.CommandOutput {
 	return app.UserMessageParts(provider.Message{Role: provider.RoleUser, Content: blocks}).Commands
 }
 
-// userCommandList lists the commands of tui.commands, for ":"
+// colonCommandList lists the commands of tui.commands, for ":"
 // completion.
-func (m *Model) userCommandList() []commandInfo {
+func (m *Model) colonCommandList() []commandInfo {
 	var cmds []commandInfo
 	for n, c := range m.commands {
 		desc := c.Description
@@ -269,12 +269,12 @@ func (m *Model) userCommandList() []commandInfo {
 	return cmds
 }
 
-// runUserCommand runs a ":name args" line.
-func (m *Model) runUserCommand(line string) tea.Cmd {
+// runColonCommand runs a ":name args" line.
+func (m *Model) runColonCommand(line string) tea.Cmd {
 	name, args, _ := strings.Cut(strings.TrimPrefix(line, ":"), " ")
 	c, ok := m.commands[name]
 	if !ok {
-		m.notice("error", fmt.Sprintf("no command :%s in tui.commands (start with :: to send a message that begins with a colon)", name))
+		m.notice("error", fmt.Sprintf("no colon command :%s in tui.commands (start with :: to send a message that begins with a colon)", name))
 		return nil
 	}
 	return m.runInTerminal(commandLine(c.Run, args), c.PauseAfter())

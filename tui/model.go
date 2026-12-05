@@ -191,7 +191,7 @@ func New(a *app.App) *Model {
 	m.input.Focus()
 
 	a.Agent.SetSink(m.events.push)
-	cmds, cw := userCommands(a.Config.TUI.Commands)
+	cmds, cw := colonCommands(a.Config.TUI.Commands)
 	m.commands = cmds
 	warnings = append(warnings, cw...)
 	for _, w := range append(a.Warnings, warnings...) {
@@ -626,7 +626,7 @@ func (m *Model) updateCompletion() {
 	before := string(line[:col])
 	var colon []commandInfo
 	if !m.literal {
-		colon = m.userCommandList()
+		colon = m.colonCommandList()
 	}
 	m.comp = computeCompletion(before, row == 0, m.commandList(), colon, m.app.Paths.Cwd)
 }
@@ -679,7 +679,7 @@ func (m *Model) submit(followUp bool) tea.Cmd {
 	case strings.HasPrefix(text, "/"):
 		return m.runCommand(text)
 	case isColonCommand(text):
-		return m.runUserCommand(text)
+		return m.runColonCommand(text)
 	}
 	return m.sendText(text, followUp)
 }
@@ -1118,7 +1118,7 @@ func (m *Model) inputView() []string {
 	case m.colonMatches():
 		borderColor = m.theme.ToolName
 		labelStyle = lipgloss.NewStyle().Foreground(c(borderColor))
-		label = " :command runs in the terminal · esc: send as a message "
+		label = " colon command: runs in the terminal · esc: send as a message "
 	case m.busy:
 		label = " enter: steer · alt+enter: queue · esc: cancel "
 	case m.agent.Session().BuildContext().Aside:

@@ -123,7 +123,7 @@ See [docs/configuration.md](docs/configuration.md) for all settings.
 - **Tools:** `read`, `write`, `edit` (exact replacement, line endings preserved) and `bash` (process tree killed on cancel), plus read-only `grep`, `find` and `ls` that respect `.gitignore`. Choose them with `--tools` or the `tools` config key; see [docs/configuration.md](docs/configuration.md#tools).
 - **Session tree:** sessions are append-only JSONL. Continue, resume, rewind, fork, browse every branch with `/tree`, or start a read-only side conversation with `/aside`.
 - **Approval:** Rho asks before every `bash` command, edits outside the project and extension tools that are not read-only (`approval.mode`). See [docs/configuration.md](docs/configuration.md#approval).
-- **Shell lines and commands:** `! cmd` runs a command line and attaches its output to your next message; `:name` runs a program you define in `tui.commands` (a pager, `tig`) in the terminal; `/shell` opens a shell. See [docs/configuration.md](docs/configuration.md#shell-lines).
+- **Shell lines and colon commands:** `! cmd` runs a command line and attaches its output to your next message; a colon command (`:name`) runs a shell line you save in `tui.commands` (a pager, `tig`) in the terminal; `/shell` opens a shell. See [docs/configuration.md](docs/configuration.md#shell-lines).
 - **Steering:** while the agent works, Enter interrupts after the current tool and Alt+Enter queues a follow-up.
 - **Automatic compaction** when the context window fills up.
 - **Transparent context:** `AGENTS.md`, `SYSTEM.md`, skills and prompt templates, with `/context` to see exactly what the model receives.

@@ -452,9 +452,9 @@ func (b *Bridge) StopCommand() {
 	}
 }
 
-// UserCommands lists the commands of tui.commands. They run in a terminal,
+// ColonCommands lists the commands of tui.commands. They run in a terminal,
 // which the GUI does not have, so it lists them without running them.
-func (b *Bridge) UserCommands() []Command {
+func (b *Bridge) ColonCommands() []Command {
 	out := []Command{}
 	for name, c := range b.core().Config.TUI.Commands {
 		desc := c.Description
