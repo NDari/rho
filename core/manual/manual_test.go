@@ -144,14 +144,15 @@ func TestBuild(t *testing.T) {
 			t.Errorf("page %s does not start with its title: %.40q", p.Name, p.Body)
 		}
 	}
-	if got, want := strings.Join(names, ","), "overview,commands,keys,settings,models,tools,context,your-extensions,configuration,extensions,gui,rpc,spec"; got != want {
+	if got, want := strings.Join(names, ","), "overview,commands,keys,settings,models,tools,context,your-extensions,config,config-example,extensions,gui,rpc,spec"; got != want {
 		t.Errorf("pages = %s\nwant    %s", got, want)
 	}
 	checks := map[string][]string{
 		"overview":        {"Move with the keys.", "- enter: send", "| /docs | browse the docs |", "| /lint | run the linter (websearch) |", "| /review | review a file (prompt template) |", "| :diff | show the diff |", "| :log | run tig |", "| settings |"},
 		"commands":        {"## /tree", "## Prompt templates", "| /review | review a file |", "| /lint | run the linter | websearch |", "| :diff | show the diff | `git diff $ARGS \\| bat` | yes |", "| :log | run tig | `tig` | no |"},
 		"keys":            {"| enter | send |"},
-		"settings":        {"### `bash.timeout`", "- Now: `77` (set in the global config)", "- Default: `120`", "### `theme`", "## Providers", "### `base_url`", "## Model keys", "### `context_window`"},
+		"config-example":  {"# Example config", "`rho docs config example`", "```jsonc\n// Every Rho config key", "\"keep_recent\": 20000,"},
+		"settings":        {"`rho docs config example`", "### `bash.timeout`", "- Now: `77` (set in the global config)", "- Default: `120`", "### `theme`", "## Providers", "### `base_url`", "## Model keys", "### `context_window`"},
 		"models":          {"- In use: `m1`", "## local", "`http://localhost:9931/v1`", "the config file (in plain text)", "`X-Token`", "| `m1` (in use) | 32000 |"},
 		"tools":           {"| read | built-in | yes |", "| search | websearch | no |", "## search\n\nSearch the web.", "Built-in tools not offered here: `write`, `edit`, `bash`, `grep`, `find`, `ls`.", "## grep\n\n*Not offered here: add it to `tools.enabled` to offer it. Read-only.*"},
 		"context":         {"AGENTS.md", "| deploy | how to deploy |"},
@@ -171,6 +172,27 @@ func TestBuild(t *testing.T) {
 				t.Errorf("page %s shows a secret", p.Name)
 			}
 		}
+	}
+}
+
+// TestConfigTopics checks the topics that lead to the configuration guide
+// and the example config.
+func TestConfigTopics(t *testing.T) {
+	m := Build(testSource(t, "{}"))
+	for topic, want := range map[string]string{
+		"config":         "config",
+		"configuration":  "config",
+		"config example": "config-example",
+		"example config": "config-example",
+		"config-example": "config-example",
+	} {
+		tg, ok := m.Find(topic)
+		if !ok || tg.Heading != "" || m.Pages[tg.Page].Name != want {
+			t.Errorf("Find(%q) = %+v, %v; want page %s", topic, tg, ok, want)
+		}
+	}
+	if tg, _ := m.Find("config example"); m.Pages[tg.Page].File != "examples/config.jsonc" {
+		t.Errorf("the example page shows file %q", m.Pages[tg.Page].File)
 	}
 }
 

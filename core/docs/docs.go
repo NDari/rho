@@ -31,7 +31,7 @@ type Topic struct {
 var Topics = []Topic{
 	{"commands", "docs/commands.md", "the built-in slash commands"},
 	{"extensions", "docs/extensions.md", "writing extensions: tools, commands, hooks and the protocol"},
-	{"configuration", "docs/configuration.md", "config.jsonc, tool selection, and the files Rho reads"},
+	{"config", "docs/configuration.md", "config.jsonc, tool selection, and the files Rho reads"},
 	{"rpc", "docs/rpc.md", "driving Rho from another program (rho --mode rpc)"},
 	{"spec", "docs/rho-spec.md", "the design spec"},
 	{"gui", "docs/gui.md", "the desktop app"},

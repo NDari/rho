@@ -141,7 +141,7 @@ GUI only. Open another project folder in the same window, with a new session. Wi
 
 `/docs` · `/docs TOPIC`
 
-Open these docs. A topic opens a page (`/docs settings`) or the section with that heading (`/docs tree`). Search covers every page. Esc returns to the session. `/help` does the same, and `rho docs` prints the same pages in a terminal.
+Open these docs. A topic opens a page (`/docs settings`, `/docs config example` for an example config with every key at its default) or the section with that heading (`/docs tree`). Search covers every page. Esc returns to the session. `/help` does the same, and `rho docs` prints the same pages in a terminal.
 
 ## /keybindings
 

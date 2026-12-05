@@ -14,6 +14,7 @@ Rho is a minimal-core coding agent harness written in Go. The design spec in [do
 - JSON-RPC is only for extensions and RPC mode (`rpcmode/`, for other programs), never between core and built-in frontends.
 - Session files are append-only JSONL. Never rewrite existing entries.
 - Every config key has a field in the GUI settings (`core/config/schema.go`), with a `Default` when its Go zero value stands for another value, and a `When` condition (disabled with a hover reason) when it applies only to some providers or settings. `TestEveryKeyHasAField` checks the coverage.
+- `examples/config.jsonc` (printed by `rho docs config example`) shows every config key at its default with a short description. Update it with any key or default change; `TestExampleConfigFile` fails when it falls behind.
 
 ## Code conventions
 

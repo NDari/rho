@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -37,24 +38,30 @@ func newDocsCmd() *cobra.Command {
 		Use:   "docs [page, topic or file]",
 		Short: "Print Rho's docs and examples",
 		Long: "Print Rho's docs and examples. With no argument, list them.\n" +
-			"A topic prints the section about a command or setting (rho docs tree). Some pages describe Rho as configured\n" +
-			"in the current directory. The guides are also installed under the Rho home (shown in the list), so a model can\n" +
+			"A topic prints the section about a command or setting (rho docs tree), and rho docs config example\n" +
+			"prints an example config with every key at its default. Some pages describe Rho as configured in the\n" +
+			"current directory. The guides are also installed under the Rho home (shown in the list), so a model can\n" +
 			"read and search them, and /docs shows every page inside Rho.",
-		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 			man, err := docsManual()
 			if err != nil {
 				return err
 			}
-			if len(args) == 1 {
-				if t, ok := man.Find(args[0]); ok {
-					_, err := fmt.Fprint(out, manual.Section(man.Pages[t.Page].Body, t))
-					return err
+			if len(args) > 0 {
+				// Several words are one topic: rho docs config example.
+				topic := strings.Join(args, " ")
+				if t, ok := man.Find(topic); ok {
+					p := man.Pages[t.Page]
+					if p.File == "" || t.Heading != "" {
+						_, err := fmt.Fprint(out, manual.Section(p.Body, t))
+						return err
+					}
+					topic = p.File
 				}
-				data, err := docs.Read(args[0])
+				data, err := docs.Read(topic)
 				if err != nil {
-					return fmt.Errorf("no page, topic or file %q; run rho docs to list them", args[0])
+					return fmt.Errorf("no page, topic or file %q; run rho docs to list them", topic)
 				}
 				_, err = out.Write(data)
 				return err
@@ -64,6 +71,7 @@ func newDocsCmd() *cobra.Command {
 				fmt.Fprintf(out, "  %-16s %s\n", p.Name, p.Summary)
 			}
 			fmt.Fprintln(out, "\nA topic prints one section: rho docs tree, rho docs bash.timeout.")
+			fmt.Fprintln(out, "rho docs config example prints an example config with every key at its default.")
 			fmt.Fprintln(out, "\nExamples (rho docs <file>):")
 			for _, e := range docs.Examples() {
 				fmt.Fprintf(out, "  %s\n", e)

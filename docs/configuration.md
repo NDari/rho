@@ -4,6 +4,8 @@ Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project 
 
 The files are JSONC: JSON that also allows `//` and `/* */` comments and trailing commas. Keys are case-sensitive, and Rho warns about a key it doesn't know.
 
+[examples/config.jsonc](../examples/config.jsonc) lists every key with its default value and a short description: copy the keys you want to change. `rho docs config example` prints it, and `/docs config example` shows it inside Rho. `rho docs settings` (or `/docs settings`) shows each key with the value in effect.
+
 Set `RHO_HOME` to use a directory other than `~/.rho`. `rho init` creates `~/.rho/config.jsonc` with a starting configuration for a local server (it never replaces an existing file).
 
 The GUI's **Settings** window (see [gui.md](gui.md#settings)) edits both files with forms, providers and models included. In the TUI, `/config` changes common settings without editing the file: Up/Down select a setting and Enter cycles it through its usual values (`/config bash.timeout 45` sets any value). The change applies at once and is saved to `~/.rho/config.jsonc`, keeping the file's comments (Rho formats the file as it saves it). `reasoning_effort` applies to the current model and is saved in its entry in its provider's `models` (`default` removes it); for a model that isn't in the global file, it changes only for the session. A value set in the project config still wins the next time Rho starts.

@@ -21,7 +21,7 @@ var guides = []struct {
 	topic, title string
 	aliases      []string
 }{
-	{"configuration", "Configuration guide", []string{"configuration guide"}},
+	{"config", "Configuration guide", []string{"configuration", "configuration guide"}},
 	{"extensions", "Writing extensions", []string{"writing extensions", "extension guide"}},
 	{"gui", "Desktop app", []string{"desktop app", "rho-gui"}},
 	{"rpc", "RPC mode", []string{"rpc mode"}},
@@ -34,7 +34,7 @@ func Build(s Source) Manual {
 	m.Pages = append(m.Pages,
 		Page{Name: "commands", Title: "Commands", Summary: "every slash command (built-in, prompt template, extension) and colon command", Aliases: []string{"slash commands", "colon commands"}, Body: commandsPage(s)},
 		Page{Name: "keys", Title: "Keys", Summary: "key bindings", Aliases: []string{"keybindings", "key bindings", "keys"}, Body: keysPage(s)},
-		Page{Name: "settings", Title: "Settings", Summary: "every config key: what it does, its default and its value now", Aliases: []string{"config"}, Body: settingsPage(s)},
+		Page{Name: "settings", Title: "Settings", Summary: "every config key: what it does, its default and its value now", Body: settingsPage(s)},
 		Page{Name: "models", Title: "Models", Summary: "the providers and models configured", Aliases: []string{"providers"}, Body: modelsPage(s)},
 		Page{Name: "tools", Title: "Tools", Summary: "the tools offered to the model, and approval", Body: toolsPage(s)},
 		Page{Name: "context", Title: "Context", Summary: "the system prompt files, AGENTS.md, skills and prompt templates in effect", Aliases: []string{"skills", "templates"}, Body: contextPage(s)},
@@ -56,11 +56,33 @@ func Build(s Source) Manual {
 			body = "# " + g.title + "\n\nThis guide is missing from this build: " + err.Error() + "\n"
 		}
 		m.Pages = append(m.Pages, Page{Name: g.topic, Title: g.title, Summary: summary, Aliases: g.aliases, Body: body})
+		if g.topic == "config" {
+			m.Pages = append(m.Pages, configExamplePage())
+		}
 	}
 	overview := Page{Name: "overview", Title: "Rho docs", Summary: "keys, commands and the list of pages", Aliases: []string{"help", "index", "contents"}, Generated: true}
 	overview.Body = overviewPage(s, m)
 	m.Pages = append([]Page{overview}, m.Pages...)
 	return m
+}
+
+// configExampleFile is the example config with every key at its default.
+const configExampleFile = "examples/config.jsonc"
+
+// configExamplePage shows the example config, after the configuration
+// guide.
+func configExamplePage() Page {
+	p := Page{Name: "config-example", Title: "Example config", Summary: "every config key with its default value, to copy from",
+		Aliases: []string{"config example", "example config"}, File: configExampleFile}
+	data, err := docs.Read(configExampleFile)
+	if err != nil {
+		p.Body = "# Example config\n\nThe example is missing from this build: " + err.Error() + "\n"
+		return p
+	}
+	p.Body = "# Example config\n\nEvery config key with its default value. Copy the keys you want to change into `~/.rho/config.jsonc` or the project's `.rho/config.jsonc`; a key left out keeps its default. " +
+		"`rho docs config example` prints the file as is, and it is installed as `" + configExampleFile + "` with the docs. The Settings page describes each key and its value in effect here.\n\n```jsonc\n" +
+		strings.TrimRight(string(data), "\n") + "\n```\n"
+	return p
 }
 
 // cell makes text safe for a table cell.
@@ -315,7 +337,7 @@ func fieldText(b *strings.Builder, f config.Field, heading string) {
 func settingsPage(s Source) string {
 	v := s.View
 	var b strings.Builder
-	b.WriteString("# Settings\n\nEvery key of the config files, with what it does, its default and the value in effect here. `/config KEY VALUE` changes a setting and saves it in the global config; in the GUI, `/config` opens the settings window. The configuration guide explains the files.\n\n")
+	b.WriteString("# Settings\n\nEvery key of the config files, with what it does, its default and the value in effect here. `/config KEY VALUE` changes a setting and saves it in the global config; in the GUI, `/config` opens the settings window. The configuration guide explains the files, and `rho docs config example` (the Example config page) prints every key at its default.\n\n")
 	fmt.Fprintf(&b, "- Global config: %s", code(home(v.Global.Path)))
 	if !v.Global.Exists {
 		b.WriteString(" (not created yet: `rho init` writes an example)")

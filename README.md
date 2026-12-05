@@ -111,7 +111,7 @@ rho key set openrouter    # store an API key in the system keychain (use it with
 
 In `--json` mode the last line is `{"type":"result","status":"done","answer":"...","steps":3,"usage":{...},"cost":0.01,...}`, so `tail -n 1` gives a script everything it needs. `rho -p` exits with status 1 when the turn does not finish (an error, a cancel, a blocked prompt or the step limit).
 
-See [docs/configuration.md](docs/configuration.md) for all settings.
+See [docs/configuration.md](docs/configuration.md) for all settings, and [examples/config.jsonc](examples/config.jsonc) (`rho docs config example`) for every key with its default.
 
 ## Features
 

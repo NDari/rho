@@ -21,6 +21,9 @@ type Page struct {
 	Generated bool `json:"generated,omitempty"`
 	// Body is the page as markdown, starting with its title.
 	Body string `json:"body"`
+	// File, if set, is the built-in file the page shows (see docs.Read);
+	// rho docs prints the file itself rather than the page.
+	File string `json:"file,omitempty"`
 }
 
 // Manual is the list of pages, in display order.

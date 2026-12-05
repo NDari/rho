@@ -443,12 +443,20 @@ func TestDocs(t *testing.T) {
 		t.Errorf("list does not name the installed copy under %s: %q", home, stdout)
 	}
 
-	want, err := docs.Read("configuration")
+	want, err := docs.Read("config")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stdout, _, err = execute("docs", "configuration"); err != nil || stdout != string(want) {
-		t.Errorf("docs configuration: %v, output matches %v", err, stdout == string(want))
+	for _, args := range [][]string{{"config"}, {"configuration"}} {
+		if stdout, _, err = execute(append([]string{"docs"}, args...)...); err != nil || stdout != string(want) {
+			t.Errorf("docs %s: %v, output matches %v", args[0], err, stdout == string(want))
+		}
+	}
+	want, _ = docs.Read("examples/config.jsonc")
+	for _, args := range [][]string{{"config", "example"}, {"config-example"}} {
+		if stdout, _, err = execute(append([]string{"docs"}, args...)...); err != nil || len(want) == 0 || stdout != string(want) {
+			t.Errorf("docs %s: %v, prints the example file %v", strings.Join(args, " "), err, stdout == string(want))
+		}
 	}
 	if stdout, _, err = execute("docs", "tree"); err != nil || !strings.HasPrefix(stdout, "## /tree\n") || strings.Contains(stdout, "## /aside") {
 		t.Errorf("docs tree: %v\n%s", err, stdout)
@@ -464,8 +472,8 @@ func TestDocs(t *testing.T) {
 	if _, _, err := execute("docs", "no-such-topic"); err == nil || !strings.Contains(err.Error(), `no page, topic or file "no-such-topic"`) {
 		t.Errorf("unknown topic: %v", err)
 	}
-	if _, _, err := execute("docs", "a", "b"); err == nil {
-		t.Error("docs accepted two arguments")
+	if _, _, err := execute("docs", "no", "such", "topic"); err == nil || !strings.Contains(err.Error(), `no page, topic or file "no such topic"`) {
+		t.Errorf("unknown topic of several words: %v", err)
 	}
 }
 
