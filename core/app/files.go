@@ -103,7 +103,7 @@ func fileTree(base, root string, hidden bool) []string {
 		}
 		rel, err := filepath.Rel(base, p)
 		if err != nil {
-			return nil
+			return err // not expected: root is inside base
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
