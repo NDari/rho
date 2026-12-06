@@ -26,7 +26,8 @@ Rho is a minimal-core coding agent harness written in Go. The design spec in [do
 ## Testing
 
 - `go build ./...`, `go vet ./...` and `go test ./...` must pass before a change is considered done. `task test` runs the tests of both modules (`gui/` needs `-tags purego`).
-- After adding, removing or updating a dependency (Go or npm), run `task licenses` and commit `THIRD_PARTY_LICENSES.txt`; CI fails when it is out of date or a licence is not allowed. `task ci` runs the CI checks locally.
+- `task ci` runs the CI checks locally, and `task ci:windows` runs the tests as Windows binaries under wine (it skips when wine is missing); run both before pushing.
+- After adding, removing or updating a dependency (Go or npm), run `task licenses` and commit `THIRD_PARTY_LICENSES.txt`; CI fails when it is out of date or a licence is not allowed.
 - Prefer table-driven tests. Tests must not require network access or API keys; use recorded fixtures or the fake provider (`core/provider/fake`).
 - Optional integration tests run against a real server when `RHO_TEST_BASE_URL` (Chat Completions) or `RHO_TEST_RESPONSES_URL` (Responses API) is set, with `RHO_TEST_MODEL` and `RHO_TEST_API_KEY` as needed.
 - End-to-end checks run through headless mode (`rho -p --json`).

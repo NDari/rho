@@ -89,6 +89,11 @@ tasks:
       - task: ci:gui
       - goreleaser check
 
+  ci:windows:
+    desc: Run the tests as Windows binaries under wine before pushing (skipped without wine)
+    cmds:
+      - bash scripts/windows-tests.sh
+
   ci:gui:
     internal: true
     deps: [frontend]
