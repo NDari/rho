@@ -415,3 +415,68 @@ func TestNonFiniteNumberKeepsArguments(t *testing.T) {
 		t.Errorf("args = %s, want %s (the non-finite value kept as text, for the tool to reject)", c.Args, want)
 	}
 }
+
+func TestHistoryInUser(t *testing.T) {
+	transcript := "<conversation>\nThe conversation so far, oldest first. Answer the message after it.\n\n" +
+		"<user>\nfix it\n</user>\n\n" +
+		"<assistant>\nLooking.\n\n<tool_call name=\"read\">\n<parameter name=\"path\">a.go</parameter>\n</tool_call>\n</assistant>\n" +
+		"</conversation>\n\n" +
+		"<tool_result name=\"read\" status=\"ok\">\npackage a\n</tool_result>\n\nand hurry"
+	for _, inUser := range []bool{false, true} {
+		var got provider.Request
+		fp := fake.New("fake", fake.Step{Text: "ok", Check: func(r provider.Request) { got = r }})
+		p := Wrap(fp, Options{SystemInUser: inUser, HistoryInUser: true})
+		if _, err := p.Stream(context.Background(), provider.Request{System: "BASE", Tools: testTools, Messages: history()}, func(provider.StreamEvent) {}); err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Messages) != 1 || got.Messages[0].Role != provider.RoleUser || len(got.Messages[0].Content) != 1 {
+			t.Fatalf("inUser=%v: messages = %+v, want one user message", inUser, got.Messages)
+		}
+		want := transcript
+		if inUser {
+			want = "<instructions>\nBASE\n\n" + Instructions(testTools) + "\n</instructions>\n\n" + transcript
+		}
+		if text := got.Messages[0].TextContent(); text != want {
+			t.Errorf("inUser=%v: message =\n%s\nwant:\n%s", inUser, text, want)
+		}
+	}
+}
+
+func TestFoldHistory(t *testing.T) {
+	img := provider.Block{Type: provider.BlockImage, MIME: "image/png", Data: []byte{1}}
+	single := []provider.Message{provider.UserText("hi")}
+	if got := foldHistory(single); !reflect.DeepEqual(got, single) {
+		t.Errorf("one message: %+v", got)
+	}
+	got := foldHistory([]provider.Message{
+		{Role: provider.RoleUser, Content: []provider.Block{provider.Text("look"), img, provider.Text("at this")}},
+		{Role: provider.RoleAssistant, Content: []provider.Block{{Type: provider.BlockThinking, Text: "hmm"}, provider.Text("A cat.")}},
+		{Role: provider.RoleUser, Content: []provider.Block{provider.Text("and now"), img}},
+	})
+	head := "<conversation>\nThe conversation so far, oldest first. Answer the message after it.\n\n<user>\nlook"
+	want := []provider.Message{{Role: provider.RoleUser, Content: []provider.Block{
+		provider.Text(head), img,
+		provider.Text("\n\nat this\n</user>\n\n<assistant>\nA cat.\n</assistant>\n</conversation>\n\nand now"), img,
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("folded = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCopiedTurnTagsAreStripped(t *testing.T) {
+	text := "<assistant>\nDone.\n</assistant>"
+	for _, fold := range []bool{true, false} {
+		fp := fake.New("fake", fake.Step{Text: text})
+		resp, err := Wrap(fp, Options{HistoryInUser: fold}).Stream(context.Background(), provider.Request{Messages: []provider.Message{provider.UserText("hi")}}, func(provider.StreamEvent) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "Done."
+		if !fold {
+			want = text // only stripped when the history is written as a transcript
+		}
+		if got := resp.Message.TextContent(); got != want {
+			t.Errorf("fold=%v: text = %q, want %q", fold, got, want)
+		}
+	}
+}

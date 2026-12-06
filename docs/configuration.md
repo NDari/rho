@@ -191,7 +191,7 @@ The prompt shows the command, path or arguments. Answers: **yes**; **yes for the
 | `idle_compaction_min_tokens` | the smallest context idle compaction compacts (0, the default, means 50000) |
 | `cache_ttl` | seconds the provider keeps a prompt cached after the last request that used it (0, the default, means 300, the default of Anthropic's cache) |
 | `prompt_cache_key` | send a key derived from the session as `prompt_cache_key`, so the server can route the session's requests to the same cache (default false; `openai-compat` and `openai-responses` only) |
-| `tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences` | defaults for this provider's models, see below |
+| `tool_format`, `system_prompt_in`, `history_in`, `decode_entities`, `stop_sequences` | defaults for this provider's models, see below |
 | `models` | the models used through this provider, see Models |
 
 Built-in providers you can use without configuring them (set the API key variable):
@@ -289,7 +289,7 @@ Each provider lists its models in `models`:
 | `thinking_budget` | the most tokens the model may think in one reply, sent as `thinking_budget_tokens` (llama.cpp's `llama-server`; openai-compat providers only); see [Local models](#local-models) |
 | `compaction_reserve`, `compaction_keep_recent` | replace `compaction.reserve` and `compaction.keep_recent` for this model (0, the default, uses the global value) |
 | `pricing` | US dollars per million tokens (`input`, `output`, `cache_read`, `cache_write`), for cost tracking |
-| `tool_format`, `system_prompt_in`, `decode_entities`, `stop_sequences` | override the provider's, see below |
+| `tool_format`, `system_prompt_in`, `history_in`, `decode_entities`, `stop_sequences` | override the provider's, see below |
 
 `default_model` picks the model for new sessions. Without it, Rho uses the first model of the first provider by name. A session keeps the model it started on, or last switched to with `/model`: continuing or resuming it uses that model even if `default_model` has changed since, unless you pass `--model`. If that model is no longer in the config, Rho warns and uses the current one.
 
@@ -318,6 +318,7 @@ Values are written raw, without JSON escaping, which also makes code edits more 
 |---|---|---|
 | `tool_format` | `"native"` | `"xml"` for prompt-based tool calling |
 | `system_prompt_in` | `"system"` | `"user"` puts the system prompt and tool instructions at the start of the first user message |
+| `history_in` | `"messages"` | `"user"` writes the earlier turns as a transcript (in a `<conversation>` block) at the start of the last user message, so the request has a single message; for gateways that read only the last message, where the model otherwise forgets everything before it |
 | `decode_entities` | `"off"` | `"auto"` decodes `&lt; &gt; &amp; &quot; &apos;` in values that look fully escaped (for models that escape them anyway, such as Gemma 3); `"always"` decodes every value |
 | `stop_sequences` | `true` | sends `stop: ["<tool_result"]` so the server stops before the model invents a tool result; set `false` if a gateway rejects `stop` (Rho still cuts invented results off itself) |
 

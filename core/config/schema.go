@@ -109,6 +109,8 @@ var toolOptionFields = []Field{
 		Description: "native uses the API's tool calling. xml describes the tools in the prompt and reads XML calls from the reply, for models or gateways without tool calls."},
 	{Key: "system_prompt_in", Label: "System prompt in", Kind: "choice", Choices: []string{"system", "user"}, Default: "system", When: whenXML,
 		Description: "user puts the system prompt at the start of the first user message, for gateways that drop system messages."},
+	{Key: "history_in", Label: "History in", Kind: "choice", Choices: []string{"messages", "user"}, Default: "messages", When: whenXML,
+		Description: "user writes the earlier turns as a transcript at the start of the last user message, for gateways that read only the last message."},
 	{Key: "decode_entities", Label: "Decode entities", Kind: "choice", Choices: []string{"off", "auto", "always"}, Default: "off", When: whenXML,
 		Description: "Decode &lt; &gt; &amp; &quot; &apos; in XML tool arguments, for models that escape them. auto decodes only values with no raw markup."},
 	{Key: "stop_sequences", Label: "Stop sequences", Kind: "bool", Default: true, When: whenXML,

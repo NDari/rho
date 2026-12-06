@@ -183,10 +183,14 @@
 			// "native" (the API's tool calling) or "xml" (tools described in the
 			// prompt, for models or gateways without tool calls).
 			"tool_format": "native",
-			// The next three are used only with tool_format "xml".
+			// The next four are used only with tool_format "xml".
 			// "system" or "user" (system prompt at the start of the first user
 			// message, for gateways that drop system messages).
 			"system_prompt_in": "system",
+			// "messages" or "user" (earlier turns written as a transcript at the
+			// start of the last user message, for gateways that read only the
+			// last message).
+			"history_in": "messages",
 			// "off", "auto" or "always": decode &lt; &gt; &amp; &quot; &apos; in
 			// XML tool arguments. auto decodes only values with no raw markup.
 			"decode_entities": "off",
@@ -236,6 +240,7 @@
 					// defaults as above):
 					"tool_format":      "native",
 					"system_prompt_in": "system",
+					"history_in":       "messages",
 					"decode_entities":  "off",
 					"stop_sequences":   true,
 				},

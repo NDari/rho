@@ -103,6 +103,7 @@ type Provider struct {
 	// Defaults for this provider's models; see Model.
 	ToolFormat     string `json:"tool_format"`
 	SystemPromptIn string `json:"system_prompt_in"`
+	HistoryIn      string `json:"history_in"`
 	DecodeEntities string `json:"decode_entities"`
 	StopSequences  *bool  `json:"stop_sequences"`
 
@@ -175,6 +176,10 @@ type Model struct {
 	// at the start of the first user message, for gateways that drop or
 	// override system messages. Only used with tool_format "xml".
 	SystemPromptIn string `json:"system_prompt_in"`
+	// HistoryIn is "messages" (default) or "user": write the earlier turns
+	// as a transcript at the start of the last user message, for gateways
+	// that read only the last message. Only used with tool_format "xml".
+	HistoryIn string `json:"history_in"`
 	// DecodeEntities is "off" (default), "auto" or "always": decode
 	// &lt; &gt; &amp; &quot; &apos; in XML tool arguments, for models that
 	// escape them. "auto" decodes only values with no raw markup.
@@ -706,6 +711,9 @@ func mergeProvider(base, over Provider, defined func(string) bool) Provider {
 	if defined("system_prompt_in") {
 		out.SystemPromptIn = over.SystemPromptIn
 	}
+	if defined("history_in") {
+		out.HistoryIn = over.HistoryIn
+	}
 	if defined("decode_entities") {
 		out.DecodeEntities = over.DecodeEntities
 	}
@@ -748,7 +756,7 @@ func (c Config) Validate() error {
 		if ok && m.ThinkingBudget > 0 && p.Type != ProviderOpenAICompat {
 			errs = append(errs, fmt.Errorf("model %q: thinking_budget is only sent to openai-compat providers, not %s", m.ID, p.Type))
 		}
-		errs = append(errs, checkToolOptions("model "+strconv.Quote(m.ID), m.ToolFormat, m.SystemPromptIn, m.DecodeEntities)...)
+		errs = append(errs, checkToolOptions("model "+strconv.Quote(m.ID), m.ToolFormat, m.SystemPromptIn, m.HistoryIn, m.DecodeEntities)...)
 	}
 	if !slices.Contains(ApprovalModes, c.Approval.Mode) {
 		errs = append(errs, fmt.Errorf("approval.mode must be one of %s, not %q", strings.Join(ApprovalModes, ", "), c.Approval.Mode))
@@ -772,12 +780,12 @@ func (c Config) Validate() error {
 		if p.PromptCacheKey && p.Type == ProviderAnthropic {
 			errs = append(errs, fmt.Errorf("provider %q: prompt_cache_key is only sent to openai-compat and openai-responses providers", name))
 		}
-		errs = append(errs, checkToolOptions("provider "+strconv.Quote(name), p.ToolFormat, p.SystemPromptIn, p.DecodeEntities)...)
+		errs = append(errs, checkToolOptions("provider "+strconv.Quote(name), p.ToolFormat, p.SystemPromptIn, p.HistoryIn, p.DecodeEntities)...)
 	}
 	return errors.Join(errs...)
 }
 
-func checkToolOptions(what, format, systemIn, decode string) []error {
+func checkToolOptions(what, format, systemIn, historyIn, decode string) []error {
 	var errs []error
 	check := func(key, v string, allowed ...string) {
 		if v != "" && !slices.Contains(allowed, v) {
@@ -786,6 +794,7 @@ func checkToolOptions(what, format, systemIn, decode string) []error {
 	}
 	check("tool_format", format, ToolFormatNative, ToolFormatXML)
 	check("system_prompt_in", systemIn, "system", "user")
+	check("history_in", historyIn, "messages", "user")
 	check("decode_entities", decode, "off", "auto", "always")
 	return errs
 }
@@ -797,6 +806,9 @@ func (m Model) inherit(p Provider) Model {
 	}
 	if m.SystemPromptIn == "" {
 		m.SystemPromptIn = p.SystemPromptIn
+	}
+	if m.HistoryIn == "" {
+		m.HistoryIn = p.HistoryIn
 	}
 	if m.DecodeEntities == "" {
 		m.DecodeEntities = p.DecodeEntities

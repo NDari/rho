@@ -171,13 +171,14 @@ func TestLoadMergesBuiltinProvider(t *testing.T) {
 		"openai": {
 			"tool_format":      "xml",
 			"system_prompt_in": "user",
+			"history_in":       "user",
 			"decode_entities":  "auto",
 			"stop_sequences":   false
 		}
 	}
 }
 `, func(p *Provider) {
-			p.ToolFormat, p.SystemPromptIn, p.DecodeEntities, p.StopSequences = ToolFormatXML, "user", "auto", &no
+			p.ToolFormat, p.SystemPromptIn, p.HistoryIn, p.DecodeEntities, p.StopSequences = ToolFormatXML, "user", "user", "auto", &no
 		}},
 		{"raw api key", `{
 	"providers": {

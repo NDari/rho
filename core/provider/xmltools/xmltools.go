@@ -23,6 +23,10 @@ type Options struct {
 	// SystemInUser puts the system prompt at the start of the first user
 	// message instead of a system message.
 	SystemInUser bool
+	// HistoryInUser writes the earlier turns as a transcript at the start
+	// of the last user message, for gateways that read only the last
+	// message.
+	HistoryInUser bool
 	// Decode is DecodeOff, DecodeAuto or DecodeAlways.
 	Decode string
 	// StopSequences asks the server to stop before an invented tool result.
@@ -56,6 +60,9 @@ func (p *Provider) Stream(ctx context.Context, req provider.Request, onEvent fun
 	inner := req
 	inner.Tools = nil
 	inner.Messages = rewriteMessages(req.Messages, req.SupportsImages)
+	if p.opts.HistoryInUser {
+		inner.Messages = foldHistory(inner.Messages)
+	}
 	if p.opts.SystemInUser {
 		inner.System = ""
 		inner.Messages = prependToFirstUser(inner.Messages, system)
@@ -74,6 +81,10 @@ func (p *Provider) Stream(ctx context.Context, req provider.Request, onEvent fun
 		// Models copy the closing tag of the wrapper around the system
 		// prompt onto their replies.
 		sp.drop = []string{"</instructions>"}
+	}
+	if p.opts.HistoryInUser {
+		// And the tags around their own turns in the transcript.
+		sp.drop = append(sp.drop, "<assistant>", "</assistant>")
 	}
 	halted := false
 	resp, err := p.inner.Stream(ictx, inner, func(e provider.StreamEvent) {

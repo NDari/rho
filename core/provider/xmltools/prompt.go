@@ -285,3 +285,74 @@ func prependToFirstUser(msgs []provider.Message, instructions string) []provider
 	}
 	return append([]provider.Message{{Role: provider.RoleUser, Content: []provider.Block{block}}}, out...)
 }
+
+// foldHistory moves the turns before the last user message into that
+// message, written as a transcript, for gateways that read only the last
+// message. Thinking is left out; images stay where they were.
+func foldHistory(msgs []provider.Message) []provider.Message {
+	last := -1
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == provider.RoleUser {
+			last = i
+			break
+		}
+	}
+	if last <= 0 {
+		return msgs
+	}
+	var w blockWriter
+	w.text("<conversation>\nThe conversation so far, oldest first. Answer the message after it.\n")
+	for _, m := range msgs[:last] {
+		tag := "user"
+		if m.Role == provider.RoleAssistant {
+			tag = "assistant"
+		}
+		w.text("\n<" + tag + ">\n")
+		w.blocks(m.Content)
+		w.text("\n</" + tag + ">\n")
+	}
+	w.text("</conversation>\n\n")
+	w.blocks(msgs[last].Content)
+	folded := msgs[last]
+	folded.Content = w.done()
+	return append([]provider.Message{folded}, msgs[last+1:]...)
+}
+
+// blockWriter builds content from text and images, joining adjacent text.
+type blockWriter struct {
+	out []provider.Block
+	sb  strings.Builder
+}
+
+func (w *blockWriter) text(s string) { w.sb.WriteString(s) }
+
+// blocks writes the text and images of content, text blocks separated by
+// a blank line.
+func (w *blockWriter) blocks(content []provider.Block) {
+	first := true
+	for _, b := range content {
+		switch b.Type {
+		case provider.BlockText:
+			if !first {
+				w.text("\n\n")
+			}
+			w.text(b.Text)
+			first = false
+		case provider.BlockImage:
+			w.flush()
+			w.out = append(w.out, b)
+		}
+	}
+}
+
+func (w *blockWriter) flush() {
+	if w.sb.Len() > 0 {
+		w.out = append(w.out, provider.Text(w.sb.String()))
+		w.sb.Reset()
+	}
+}
+
+func (w *blockWriter) done() []provider.Block {
+	w.flush()
+	return w.out
+}

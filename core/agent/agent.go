@@ -1045,6 +1045,7 @@ func (a *Agent) providerFor(model config.Model) (provider.Provider, error) {
 	}
 	return xmltools.Wrap(prov, xmltools.Options{
 		SystemInUser:  model.SystemPromptIn == "user",
+		HistoryInUser: model.HistoryIn == "user",
 		Decode:        model.DecodeEntities,
 		StopSequences: model.SendStopSequences(),
 	}), nil

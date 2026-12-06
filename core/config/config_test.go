@@ -226,6 +226,7 @@ func TestXMLToolOptionsInheritFromProvider(t *testing.T) {
 			"base_url":            "http://localhost:8080/v1",
 			"tool_format":         "xml",
 			"system_prompt_in":    "user",
+			"history_in":          "user",
 			"stop_sequences":      false,
 			"requests_per_minute": 60,
 			"models": [
@@ -235,6 +236,7 @@ func TestXMLToolOptionsInheritFromProvider(t *testing.T) {
 				{
 					"id":              "b",
 					"tool_format":     "native",
+					"history_in":      "messages",
 					"decode_entities": "auto"
 				}
 			]
@@ -247,11 +249,11 @@ func TestXMLToolOptionsInheritFromProvider(t *testing.T) {
 		t.Fatalf("load: %v %v", err, warnings)
 	}
 	a, _ := cfg.ResolveModel("a")
-	if !a.XMLTools() || a.SystemPromptIn != "user" || a.SendStopSequences() {
+	if !a.XMLTools() || a.SystemPromptIn != "user" || a.HistoryIn != "user" || a.SendStopSequences() {
 		t.Errorf("a = %+v", a)
 	}
 	b, _ := cfg.ResolveModel("b")
-	if b.XMLTools() || b.DecodeEntities != "auto" || b.SystemPromptIn != "user" {
+	if b.XMLTools() || b.DecodeEntities != "auto" || b.SystemPromptIn != "user" || b.HistoryIn != "messages" {
 		t.Errorf("b = %+v", b)
 	}
 	adhoc, _ := cfg.ResolveModel("gw/other")
@@ -273,6 +275,7 @@ func TestXMLToolOptionsValidated(t *testing.T) {
 			"models": [
 				{
 					"id":              "a",
+					"history_in":      "system",
 					"decode_entities": "true"
 				}
 			]
@@ -281,7 +284,7 @@ func TestXMLToolOptionsValidated(t *testing.T) {
 }
 `)
 	_, _, err := Load(Paths{Home: home})
-	if err == nil || !strings.Contains(err.Error(), "tool_format") || !strings.Contains(err.Error(), "decode_entities") {
+	if err == nil || !strings.Contains(err.Error(), "tool_format") || !strings.Contains(err.Error(), "history_in") || !strings.Contains(err.Error(), "decode_entities") {
 		t.Fatalf("err = %v", err)
 	}
 }
