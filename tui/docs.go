@@ -17,7 +17,7 @@ const docsQuick = `- enter: send · shift+enter, alt+enter, ctrl+j: new line
 - ctrl+o: expand tool output and diffs · ctrl+t: show thinking
 - ctrl+f: search the transcript · pgup/pgdown, shift+↑/↓, mouse wheel: scroll · ctrl+end: follow
 - ↑/↓ on the first/last line: prompt history · tab: accept completion
-- @path attaches a file · start a message with // to send a literal slash
+- @path attaches a file (completion matches paths fuzzily) · ./ and ../ complete plain paths · start a message with // to send a literal slash
 - ! and a space at the start runs a shell command; its output goes to the model with your next message (esc leaves, ctrl+x removes the last output)
 - :name runs a colon command (a shell line saved in tui.commands) · start a message with :: to send a literal colon
 - Drag with the mouse to select text and copy it, or click in the input to move the cursor; shift+drag uses the terminal's own selection (or use /copy)`

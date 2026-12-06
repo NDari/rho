@@ -252,6 +252,43 @@ func TestConfigCommandErrors(t *testing.T) {
 	}
 }
 
+// TestPathCompletion checks that ./ and ../ tokens complete plain paths,
+// and that other tokens don't.
+func TestPathCompletion(t *testing.T) {
+	m, _ := newTestModel(t)
+	cwd := m.app.Paths.Cwd
+	writeFile(t, cwd, "notes.md")
+	sub := filepath.Join(cwd, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		cwd, before, token, value string
+	}{
+		{cwd, "./no", "./no", "./notes.md "},
+		{cwd, "see ./no", "./no", "./notes.md "},
+		{cwd, "./su", "./su", "./sub/"},
+		{sub, "../no", "../no", "../notes.md "},
+		{sub, "x ./../no", "./../no", "./../notes.md "},
+		{cwd, "@./no", "@./no", "@./notes.md "},
+		{cwd, "no", "", ""},
+		{cwd, "a.b/no", "", ""},
+		{cwd, ".no", "", ""},
+	}
+	for _, tt := range tests {
+		c := computeCompletion(tt.before, true, nil, nil, tt.cwd)
+		if tt.token == "" {
+			if c != nil {
+				t.Errorf("computeCompletion(%q) = %+v, want none", tt.before, c)
+			}
+			continue
+		}
+		if c == nil || c.token != tt.token || len(c.items) == 0 || c.items[0].value != tt.value {
+			t.Errorf("computeCompletion(%q) = %+v, want token %q, first %q", tt.before, c, tt.token, tt.value)
+		}
+	}
+}
+
 func writeFile(t *testing.T, dir, name string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {

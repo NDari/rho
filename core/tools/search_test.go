@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -269,5 +270,54 @@ func TestGitIgnored(t *testing.T) {
 	}
 	if in, _ := GitIgnored(filepath.Join(t.TempDir(), "a")); in {
 		t.Error("a directory outside a repository counts as in one")
+	}
+}
+
+func TestWalkBreadthFirst(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		".git/HEAD":     "",
+		".gitignore":    "out/\n",
+		"a/b/deep.txt":  "",
+		"a/x.txt":       "",
+		"out/build.bin": "",
+		"skip/s.txt":    "",
+		"z.txt":         "",
+	})
+	walk := func(fn func(rel string) error) []string {
+		var got []string
+		err := WalkBreadthFirst(t.Context(), root, func(p string, d fs.DirEntry) error {
+			rel := relSlash(root, p)
+			if err := fn(rel); err != nil {
+				return err
+			}
+			got = append(got, rel)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// A level at a time; .git and ignored paths are left out.
+	got := walk(func(string) error { return nil })
+	want := []string{".gitignore", "a", "skip", "z.txt", "a/b", "a/x.txt", "skip/s.txt", "a/b/deep.txt"}
+	if !slices.Equal(got, want) {
+		t.Errorf("walk = %q, want %q", got, want)
+	}
+	got = walk(func(rel string) error {
+		switch rel {
+		case "skip":
+			return filepath.SkipDir
+		case "a/x.txt":
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if want := []string{".gitignore", "a", "z.txt", "a/b"}; !slices.Equal(got, want) {
+		t.Errorf("walk with SkipDir and SkipAll = %q, want %q", got, want)
+	}
+	if err := WalkBreadthFirst(t.Context(), filepath.Join(root, "missing"), func(string, fs.DirEntry) error { return nil }); err == nil {
+		t.Error("walking a missing directory gave no error")
 	}
 }

@@ -189,32 +189,56 @@ func TestBuildUserMessage(t *testing.T) {
 }
 
 func TestFileCompletions(t *testing.T) {
-	dir := t.TempDir()
-	for _, d := range []string{"src", "scripts", ".git"} {
-		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+	root := t.TempDir()
+	cwd := filepath.Join(root, "a", "proj")
+	for _, d := range []string{"src", "scripts", ".git", "build", "docs/guide"} {
+		if err := os.MkdirAll(filepath.Join(cwd, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"README.md", "go.mod", ".env", "src/main.go", "src/Makefile"} {
-		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o644); err != nil {
-			t.Fatal(err)
+	for _, f := range []string{"README.md", "go.mod", ".env", "src/main.go", "src/Makefile", "build/out.bin", "docs/guide/intro.md", "../mid.txt", "../../top.txt"} {
+		writeFile(t, filepath.Join(cwd, f), "")
+	}
+	writeFile(t, filepath.Join(cwd, ".gitignore"), "build/\n")
+	tree := []string{"docs/", "scripts/", "src/", "README.md", "go.mod", "docs/guide/", "src/Makefile", "src/main.go", "docs/guide/intro.md"}
+	prefixed := func(p string, paths []string) []string {
+		var out []string
+		for _, s := range paths {
+			out = append(out, p+s)
 		}
+		return out
 	}
 	tests := []struct {
 		partial string
 		want    []string
 	}{
-		{"", []string{"scripts/", "src/", "README.md", "go.mod"}},
-		{"s", []string{"scripts/", "src/"}},
-		{"r", []string{"README.md"}},
-		{".", []string{".git/", ".env"}},
+		// Shallowest first, directories before files; hidden and ignored
+		// paths are left out.
+		{"", tree},
+		// Paths starting with what was typed, then names starting with
+		// it, then fuzzy matches.
+		{"s", []string{"scripts/", "src/", "src/Makefile", "src/main.go", "docs/", "docs/guide/", "docs/guide/intro.md"}},
+		{"intro", []string{"docs/guide/intro.md"}},
+		{"mgo", []string{"src/main.go"}},
+		{"dgi", []string{"docs/guide/intro.md", "docs/guide/"}},
+		{".", []string{".env", ".gitignore", "go.mod", "README.md", "src/main.go", "docs/guide/intro.md"}},
+		// A directory narrows the search to what is inside it.
 		{"src/", []string{"src/Makefile", "src/main.go"}},
 		{"src/ma", []string{"src/Makefile", "src/main.go"}},
 		{"missing/", nil},
-		{filepath.Join(dir, "src") + "/main", []string{filepath.Join(dir, "src") + "/main.go"}},
+		// An ignored directory is listed as it is.
+		{"build/", []string{"build/out.bin"}},
+		// Leading ./ and ../ elements name the directory searched.
+		{"./", prefixed("./", tree)},
+		{"./ma", []string{"./src/Makefile", "./src/main.go"}},
+		{"../", append([]string{"../proj/", "../mid.txt"}, prefixed("../proj/", tree)...)},
+		{"./../mi", []string{"./../mid.txt", "./../proj/src/main.go", "./../proj/src/Makefile"}},
+		{"../../to", []string{"../../top.txt", "../../a/proj/docs/guide/intro.md"}},
+		{"../proj/src/", []string{"../proj/src/Makefile", "../proj/src/main.go"}},
+		{filepath.Join(cwd, "src") + "/main", []string{filepath.Join(cwd, "src") + "/main.go"}},
 	}
 	for _, tt := range tests {
-		if got := FileCompletions(dir, tt.partial); !reflect.DeepEqual(got, tt.want) {
+		if got := FileCompletions(cwd, tt.partial); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("FileCompletions(%q) = %q, want %q", tt.partial, got, tt.want)
 		}
 	}

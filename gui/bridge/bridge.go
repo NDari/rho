@@ -305,8 +305,8 @@ func (b *Bridge) OpenConfig() error {
 	return b.host.OpenFile(info.ConfigPath)
 }
 
-// Files lists completions for an @file reference being typed (see
-// app.FileCompletions).
+// Files lists completions for an @file reference or a ./ or ../ path
+// being typed (see app.FileCompletions).
 func (b *Bridge) Files(partial string) []string {
 	return app.FileCompletions(b.core().Paths.Cwd, partial)
 }

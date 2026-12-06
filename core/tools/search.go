@@ -156,6 +156,51 @@ func (w *walker) walk(ctx context.Context, dir string, fn func(p string, d fs.Di
 	return err
 }
 
+// WalkBreadthFirst calls fn for every file and directory below dir, a
+// level at a time (each directory's entries in lexical order), skipping
+// what the find and grep tools skip: version control directories and
+// paths ignored by .gitignore, .ignore and .git/info/exclude. Symbolic
+// links are passed to fn but never followed, and unreadable directories
+// below dir are skipped. fn may return filepath.SkipDir to skip a
+// directory or fs.SkipAll to end the walk. A walk cut short (by fn or
+// ctx) has seen every shallower level in full.
+func WalkBreadthFirst(ctx context.Context, dir string, fn func(p string, d fs.DirEntry) error) error {
+	w := newWalker(dir)
+	queue := []string{dir}
+	for len(queue) > 0 {
+		d := queue[0]
+		queue = queue[1:]
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			if d == dir {
+				return err
+			}
+			continue
+		}
+		for _, e := range entries {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			p := filepath.Join(d, e.Name())
+			if vcsDirs[e.Name()] || w.ignored(p, e.IsDir()) {
+				continue
+			}
+			switch err := fn(p, e); {
+			case errors.Is(err, filepath.SkipDir):
+				continue
+			case errors.Is(err, fs.SkipAll):
+				return nil
+			case err != nil:
+				return err
+			}
+			if e.IsDir() {
+				queue = append(queue, p)
+			}
+		}
+	}
+	return nil
+}
+
 // glob matches paths, relative to the search directory and with forward
 // slashes, against a pattern. A pattern without a slash matches the name
 // at any depth, as in rg and fd.

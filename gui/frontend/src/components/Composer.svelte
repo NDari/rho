@@ -120,10 +120,15 @@
     return colonCommands.some((c) => (m[2] ? c.name.toLowerCase() === name : c.name.toLowerCase().startsWith(name)));
   });
 
-  // The @path being typed before the caret, if any.
+  // The @path (a file reference) or ./path or ../path (a plain path)
+  // being typed before the caret, if any; mark is what goes before the
+  // completed path.
   const fileToken = $derived.by(() => {
-    const m = /(?:^|\s)@(\S*)$/.exec(value.slice(0, caret));
-    return m ? { partial: m[1], start: caret - m[1].length - 1 } : null;
+    const before = value.slice(0, caret);
+    const m = /(?:^|\s)@(\S*)$/.exec(before);
+    if (m) return { partial: m[1], start: caret - m[1].length - 1, mark: "@" };
+    const p = /(?:^|\s)(\.\.?\/\S*)$/.exec(before);
+    return p ? { partial: p[1], start: caret - p[1].length, mark: "" } : null;
   });
 
   $effect(() => {
@@ -137,7 +142,7 @@
       if (seq !== fileSeq) return;
       fileComps = (list ?? []).map((p) => {
         const dir = p.endsWith("/");
-        return { label: "@" + p, detail: dir ? "folder" : "", insert: "@" + p + (dir ? "" : " "), start: tok.start };
+        return { label: tok.mark + p, detail: dir ? "folder" : "", insert: tok.mark + p + (dir ? "" : " "), start: tok.start };
       });
     });
   });
