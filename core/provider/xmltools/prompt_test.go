@@ -76,6 +76,23 @@ func TestInstructionsToolList(t *testing.T) {
 	}
 }
 
+// TestInstructionsToolsConnected pins the note that the tools work, first
+// in the section: models given tools as text next to native function
+// declarations (added by some gateways) assumed the text tools were not
+// connected.
+func TestInstructionsToolsConnected(t *testing.T) {
+	got := Instructions([]provider.ToolSpec{promptRead})
+	opening, _, _ := strings.Cut(got, "\n\nTo call a tool, write a tool call block")
+	want := "# Tool use\n\nYou can call tools to act on the user's machine. These tools are connected: " +
+		"every tool call you write in the format below is run on the user's machine and its result is sent back to you. " +
+		"They are described here as text instead of as function declarations, but they work the same way. " +
+		"If other tools or functions are also offered to you, do not use them for reading or writing files, " +
+		"running commands or searching the user's project; use the tools listed below."
+	if opening != want {
+		t.Errorf("opening:\n%s\nwant:\n%s", opening, want)
+	}
+}
+
 func TestRewriteMessages(t *testing.T) {
 	img := func(name string) provider.Block {
 		return provider.Block{Type: provider.BlockImage, MIME: "image/png", Data: []byte(name)}
