@@ -64,7 +64,7 @@ func TestFlakyServer(t *testing.T) {
 		{"model still loading", []replay.Reply{{Status: http.StatusServiceUnavailable, Body: []byte(`{"error":{"code":503,"message":"Loading model","type":"unavailable_error"}}`)}}, ""},
 		{"rate limited", []replay.Reply{{Status: http.StatusTooManyRequests, Header: map[string]string{"Retry-After-Ms": "30"}, Body: []byte(`{"error":{"message":"Rate limit reached","type":"requests","code":"rate_limit_exceeded"}}`)}}, ""},
 		{"server error mid-stream", []replay.Reply{{Body: midStreamErr}}, ""},
-		{"stalled mid-stream", []replay.Reply{{Body: good.Body, CutAt: half(good), Stall: true}}, `"stream_idle_timeout": 1`},
+		{"stalled mid-stream", []replay.Reply{{Body: good.Body, CutAt: half(good), Stall: true}}, "stream_idle_timeout: 1"},
 		{"several in a row", []replay.Reply{
 			{Body: good.Body, CutAt: len(good.Body) / 3, Abort: true},
 			{Status: http.StatusBadGateway, Body: []byte(`<html><body><h1>502 Bad Gateway</h1></body></html>`)},
@@ -104,21 +104,21 @@ func TestFlakyServer(t *testing.T) {
 	}
 }
 
-// newEnvWithProviderExtra adds members (`"key": value`) to the local
-// provider's object.
+// newEnvWithProviderExtra adds a key (`key: value`) to the local
+// provider.
 func newEnvWithProviderExtra(t *testing.T, extra string, replies ...replay.Reply) *env {
 	t.Helper()
 	e := newEnv(t, replies...)
 	if extra == "" {
 		return e
 	}
-	path := e.home + "/config.jsonc"
+	path := e.home + "/config.yml"
 	cfg := readFile(t, path)
-	const local = "\"local\": {\n\t\t\t\"base_url\": "
+	const local = "  local:\n"
 	if !strings.Contains(cfg, local) {
 		t.Fatal("the config has no local provider to extend")
 	}
-	cfg = strings.Replace(cfg, local, local[:len(local)-len(`"base_url": `)]+extra+`, "base_url": `, 1)
+	cfg = strings.Replace(cfg, local, local+"    "+extra+"\n", 1)
 	e.write(path, cfg)
 	return e
 }

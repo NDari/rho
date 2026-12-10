@@ -67,7 +67,7 @@ func Build(s Source) Manual {
 }
 
 // configExampleFile is the example config with every key at its default.
-const configExampleFile = "examples/config.jsonc"
+const configExampleFile = "examples/config.yml"
 
 // configExamplePage shows the example config, after the configuration
 // guide.
@@ -79,8 +79,8 @@ func configExamplePage() Page {
 		p.Body = "# Example config\n\nThe example is missing from this build: " + err.Error() + "\n"
 		return p
 	}
-	p.Body = "# Example config\n\nEvery config key with its default value. Copy the keys you want to change into `~/.rho/config.jsonc` or the project's `.rho/config.jsonc`; a key left out keeps its default. " +
-		"`rho docs config example` prints the file as is, and it is installed as `" + configExampleFile + "` with the docs. The Settings page describes each key and its value in effect here.\n\n```jsonc\n" +
+	p.Body = "# Example config\n\nEvery config key with its default value. Copy the keys you want to change into `~/.rho/config.yml` or the project's `.rho/config.yml`; a key left out keeps its default. " +
+		"`rho docs config example` prints the file as is, and it is installed as `" + configExampleFile + "` with the docs. The Settings page describes each key and its value in effect here.\n\n```yaml\n" +
 		strings.TrimRight(string(data), "\n") + "\n```\n"
 	return p
 }

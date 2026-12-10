@@ -18,7 +18,7 @@ import (
 	"github.com/alecthomas/chroma/v2"
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
 
-	"github.com/NDari/rho/core/jsonc"
+	"github.com/NDari/rho/core/yamlfile"
 )
 
 // System is the theme setting that follows the system's light or dark
@@ -85,9 +85,9 @@ func (t Theme) ChromaStyle() *chroma.Style {
 }
 
 // Ext is the extension of theme files.
-const Ext = ".jsonc"
+const Ext = ".yml"
 
-//go:embed themes/*.jsonc
+//go:embed themes/*.yml
 var builtinFS embed.FS
 
 // Set is the built-in and user themes, keyed by name.
@@ -115,9 +115,9 @@ func Load(home string) (Set, []string) {
 	for _, f := range files {
 		var t Theme
 		data, err := os.ReadFile(f)
-		var md jsonc.Meta
+		var md yamlfile.Meta
 		if err == nil {
-			md, err = jsonc.Decode(data, &t)
+			md, err = yamlfile.Decode(data, &t)
 		}
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: %v", f, err))
@@ -227,7 +227,7 @@ var written = func() map[string]Theme {
 			panic(err) // embedded; cannot fail
 		}
 		var t Theme
-		if _, err := jsonc.Decode(data, &t); err != nil {
+		if _, err := yamlfile.Decode(data, &t); err != nil {
 			panic(fmt.Sprintf("built-in theme %s: %v", f, err))
 		}
 		t.Name = strings.TrimSuffix(filepath.Base(f), Ext)
@@ -236,19 +236,19 @@ var written = func() map[string]Theme {
 	return m
 }()
 
-// convertLegacy converts the TOML themes in dir (from before Rho used
-// JSONC) that have no JSONC file yet, and returns warnings saying so.
+// convertLegacy converts the JSONC themes in dir (from before Rho used
+// YAML) that have no YAML file yet, and returns warnings saying so.
 func convertLegacy(dir string) []string {
 	var warnings []string
-	files, _ := filepath.Glob(filepath.Join(dir, "*.toml"))
+	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonc"))
 	for _, f := range files {
-		dst := strings.TrimSuffix(f, ".toml") + Ext
-		ok, err := jsonc.ConvertTOML(f, dst, nil)
+		dst := strings.TrimSuffix(f, ".jsonc") + Ext
+		ok, err := yamlfile.ConvertJSONC(f, dst)
 		switch {
 		case err != nil:
 			warnings = append(warnings, fmt.Sprintf("%s is no longer read, and converting it failed: %v", f, err))
 		case ok:
-			warnings = append(warnings, fmt.Sprintf("converted %s to %s, which Rho now reads instead; comments were not carried over", f, filepath.Base(dst)))
+			warnings = append(warnings, fmt.Sprintf("converted %s to %s, which Rho now reads instead; %s is no longer read and can be removed", f, filepath.Base(dst), filepath.Base(f)))
 		}
 	}
 	return warnings

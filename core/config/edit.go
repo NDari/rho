@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NDari/rho/core/jsonc"
+	"github.com/NDari/rho/core/yamlfile"
 )
 
 // FileView is what one config file sets, for a settings form.
@@ -100,18 +100,7 @@ func fileVersion(data []byte) string {
 }
 
 func decodeTree(data []byte) (map[string]any, error) {
-	std, err := jsonc.Standardize(data)
-	if err != nil {
-		return nil, err
-	}
-	var tree map[string]any
-	if err := json.Unmarshal(std, &tree); err != nil {
-		return nil, err
-	}
-	if tree == nil {
-		tree = map[string]any{}
-	}
-	return tree, nil
+	return yamlfile.Tree(data, &Config{})
 }
 
 // tree returns c as JSON values, with each provider's models resolved
@@ -218,7 +207,7 @@ func EditFile(p Paths, project bool, version string, edits []Edit) error {
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
-	var ops []jsonc.Op
+	var ops []yamlfile.Op
 	for _, e := range edits {
 		o, err := e.ops(tree, project)
 		if err != nil {
@@ -226,7 +215,7 @@ func EditFile(p Paths, project bool, version string, edits []Edit) error {
 		}
 		ops = append(ops, o...)
 	}
-	after, err := jsonc.Apply(before, ops...)
+	after, err := yamlfile.Apply(before, ops...)
 	if err != nil {
 		return fmt.Errorf("update %s: %w", path, err)
 	}
@@ -277,7 +266,7 @@ func checkChange(p Paths, path string, before, after []byte, existed bool) error
 	return nil
 }
 
-func (e Edit) ops(tree map[string]any, project bool) ([]jsonc.Op, error) {
+func (e Edit) ops(tree map[string]any, project bool) ([]yamlfile.Op, error) {
 	switch e.Kind {
 	case EditSet:
 		i := slices.IndexFunc(FileFields, func(f Field) bool { return f.Key == e.Key })
@@ -292,26 +281,26 @@ func (e Edit) ops(tree map[string]any, project bool) ([]jsonc.Op, error) {
 		if err != nil {
 			return nil, err
 		}
-		return []jsonc.Op{{Path: strings.Split(e.Key, "."), Value: v}}, nil
+		return []yamlfile.Op{{Path: strings.Split(e.Key, "."), Value: v}}, nil
 	case EditProvider:
 		return providerOps(tree, e)
 	case EditDeleteProvider:
 		if _, ok := child(tree, "providers", e.Provider).(map[string]any); !ok {
 			return nil, fmt.Errorf("provider %q is not in the file", e.Provider)
 		}
-		return []jsonc.Op{{Path: []string{"providers", e.Provider}}}, nil
+		return []yamlfile.Op{{Path: []string{"providers", e.Provider}}}, nil
 	case EditModel:
 		return modelOps(tree, e)
 	case EditDeleteModel:
 		if _, ok := modelAt(tree, e.Provider, e.Index); !ok {
 			return nil, fmt.Errorf("provider %q has no model %d in the file", e.Provider, e.Index)
 		}
-		return []jsonc.Op{{Path: []string{"providers", e.Provider, "models", strconv.Itoa(e.Index)}}}, nil
+		return []yamlfile.Op{{Path: []string{"providers", e.Provider, "models", strconv.Itoa(e.Index)}}}, nil
 	}
 	return nil, fmt.Errorf("unknown edit %q", e.Kind)
 }
 
-func providerOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
+func providerOps(tree map[string]any, e Edit) ([]yamlfile.Op, error) {
 	name := strings.TrimSpace(e.Name)
 	if name == "" {
 		return nil, errors.New("the provider needs a name")
@@ -323,13 +312,13 @@ func providerOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
 	if e.Provider == "" {
 		exists = false
 	}
-	var ops []jsonc.Op
+	var ops []yamlfile.Op
 	if name != e.Provider {
 		if _, taken := child(tree, "providers", name).(map[string]any); taken {
 			return nil, fmt.Errorf("there is already a provider named %q", name)
 		}
 		if exists {
-			ops = append(ops, jsonc.Op{From: []string{"providers", e.Provider}, Path: []string{"providers", name}})
+			ops = append(ops, yamlfile.Op{From: []string{"providers", e.Provider}, Path: []string{"providers", name}})
 		}
 	}
 	if !exists {
@@ -342,12 +331,12 @@ func providerOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
 	if !exists && len(diff) == 0 {
 		// An entry with no settings of its own, e.g. a built-in provider
 		// that only gets models later.
-		return append(ops, jsonc.Op{Path: []string{"providers", name}, Value: map[string]any{}}), nil
+		return append(ops, yamlfile.Op{Path: []string{"providers", name}, Value: map[string]any{}}), nil
 	}
 	return append(ops, diff...), nil
 }
 
-func modelOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
+func modelOps(tree map[string]any, e Edit) ([]yamlfile.Op, error) {
 	target := e.Name
 	if target == "" {
 		target = e.Provider
@@ -359,11 +348,11 @@ func modelOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, errors.New("the model needs an ID")
 	}
-	var ops []jsonc.Op
+	var ops []yamlfile.Op
 	if e.Index < 0 {
 		// Add the keys one by one, so they are in the forms' order.
 		list, _ := child(tree, "providers", target, "models").([]any)
-		ops = append(ops, jsonc.Op{Path: []string{"providers", target, "models", "-"}, Value: map[string]any{}})
+		ops = append(ops, yamlfile.Op{Path: []string{"providers", target, "models", "-"}, Value: map[string]any{}})
 		diff, err := diffOps([]string{"providers", target, "models", strconv.Itoa(len(list))}, nil, e.Fields, ModelFields)
 		return append(ops, diff...), err
 	}
@@ -377,14 +366,14 @@ func modelOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
 	}
 	ops = append(ops, diff...)
 	if target != e.Provider {
-		ops = append(ops, jsonc.Op{
+		ops = append(ops, yamlfile.Op{
 			From: []string{"providers", e.Provider, "models", strconv.Itoa(e.Index)},
 			Path: []string{"providers", target, "models", "-"},
 		})
 	}
 	// Keep default_model pointing at the model when its ID changes.
 	if old, _ := cur["id"].(string); old != id && tree["default_model"] == old {
-		ops = append(ops, jsonc.Op{Path: []string{"default_model"}, Value: id})
+		ops = append(ops, yamlfile.Op{Path: []string{"default_model"}, Value: id})
 	}
 	return ops, nil
 }
@@ -392,8 +381,8 @@ func modelOps(tree map[string]any, e Edit) ([]jsonc.Op, error) {
 // diffOps returns the changes that make the object cur at base hold want,
 // for the keys in fields. Unchanged keys are left alone, so their
 // comments stay.
-func diffOps(base []string, cur, want map[string]any, fields []Field) ([]jsonc.Op, error) {
-	var ops []jsonc.Op
+func diffOps(base []string, cur, want map[string]any, fields []Field) ([]yamlfile.Op, error) {
+	var ops []yamlfile.Op
 	for _, f := range fields {
 		w, err := normalize(f, want[f.Key])
 		if err != nil {
@@ -403,9 +392,9 @@ func diffOps(base []string, cur, want map[string]any, fields []Field) ([]jsonc.O
 		path := append(slices.Clone(base), f.Key)
 		switch {
 		case w == nil && had:
-			ops = append(ops, jsonc.Op{Path: path})
+			ops = append(ops, yamlfile.Op{Path: path})
 		case w != nil && (!had || !sameJSON(c, w)):
-			ops = append(ops, jsonc.Op{Path: path, Value: w})
+			ops = append(ops, yamlfile.Op{Path: path, Value: w})
 		}
 	}
 	return ops, nil

@@ -74,14 +74,15 @@ func TestUserThemes(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"mine.jsonc":    `{"base": "nord", "accent": "#ff0000"} // mine`,
-		"old.jsonc":     `{"base": "github-light"}`,
-		"bad.jsonc":     `{"base": "nope", "chroma": "nope", "colour": "x"}`,
-		"broken.jsonc":  `{"accent": }`,
-		"plain.jsonc":   `{"accent": "#00ff00",}`,
-		"bgonly.jsonc":  `{"base": "nord", "background": "#000000"}`,
-		"ansi256.jsonc": `{"accent": "39"}`,
-		"legacy.toml":   "# from before JSONC\nbase = \"nord\"\naccent = \"#0000ff\"\n",
+		"mine.yml":     "# mine\nbase: nord\naccent: \"#ff0000\"\n",
+		"old.yml":      "base: github-light",
+		"bad.yml":      "base: nope\nchroma: nope\ncolour: x\n",
+		"broken.yml":   "accent: [",
+		"unquoted.yml": "accent: #ff0000\n",
+		"plain.yml":    "accent: '#00ff00'",
+		"bgonly.yml":   `{"base": "nord", "background": "#000000"}`,
+		"ansi256.yml":  "accent: 39",
+		"legacy.jsonc": "// from before YAML\n{\"base\": \"nord\", \"accent\": \"#0000ff\",}\n",
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
@@ -116,12 +117,15 @@ func TestUserThemes(t *testing.T) {
 
 	joined := strings.Join(warnings, "\n")
 	if l, _ := s.Get("legacy"); l.Accent != "#0000ff" || l.Background != nord.Background {
-		t.Errorf("legacy TOML theme not converted: %+v", l)
+		t.Errorf("legacy JSONC theme not converted: %+v", l)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "legacy.jsonc")); err != nil {
-		t.Errorf("legacy.jsonc not written: %v", err)
+	if data, err := os.ReadFile(filepath.Join(dir, "legacy.yml")); err != nil || !strings.Contains(string(data), "# from before YAML") {
+		t.Errorf("legacy.yml not written with its comment: %q %v", data, err)
 	}
-	for _, want := range []string{`unknown base theme "nope"`, `unknown chroma style "nope"`, `unknown key "colour"`, "broken.jsonc", "converted " + filepath.Join(dir, "legacy.toml")} {
+	if _, ok := s.Get("unquoted"); ok {
+		t.Error("a theme with an unquoted color was loaded")
+	}
+	for _, want := range []string{`unknown base theme "nope"`, `unknown chroma style "nope"`, `unknown key "colour"`, "broken.yml", `accent: #ff0000 is read as a comment`, "converted " + filepath.Join(dir, "legacy.jsonc")} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("warnings %q lack %q", joined, want)
 		}
@@ -219,8 +223,8 @@ func TestBrokenLegacyTheme(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(dir, "old.toml")
-	if err := os.WriteFile(src, []byte("accent = \n"), 0o644); err != nil {
+	src := filepath.Join(dir, "old.jsonc")
+	if err := os.WriteFile(src, []byte(`{"accent": }`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s, warnings := Load(home)

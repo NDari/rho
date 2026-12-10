@@ -387,7 +387,7 @@ func TestInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(stdout, "Wrote "+path+":\n\n") || !strings.Contains(stdout, `"default_model": "local"`) {
+	if !strings.HasPrefix(stdout, "Wrote "+path+":\n\n") || !strings.Contains(stdout, "default_model: local") {
 		t.Errorf("output = %q", stdout)
 	}
 	data, err := os.ReadFile(path)
@@ -452,7 +452,7 @@ func TestDocs(t *testing.T) {
 			t.Errorf("docs %s: %v, output matches %v", args[0], err, stdout == string(want))
 		}
 	}
-	want, _ = docs.Read("examples/config.jsonc")
+	want, _ = docs.Read("examples/config.yml")
 	for _, args := range [][]string{{"config", "example"}, {"config-example"}} {
 		if stdout, _, err = execute(append([]string{"docs"}, args...)...); err != nil || len(want) == 0 || stdout != string(want) {
 			t.Errorf("docs %s: %v, prints the example file %v", strings.Join(args, " "), err, stdout == string(want))

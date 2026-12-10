@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NDari/rho/core/jsonc"
+	"github.com/NDari/rho/core/yamlfile"
 )
 
 // Kind is the type of a setting's value.
@@ -233,7 +233,7 @@ func SaveSetting(path string, s Setting, model, value string) error {
 	key := strings.Split(s.Key, ".")
 	if s.PerModel {
 		var file Config
-		if _, err := jsonc.Decode(data, &file); err != nil {
+		if _, err := yamlfile.Decode(data, &file); err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
 		}
 		prov, i := file.findModel(model)
@@ -242,7 +242,7 @@ func SaveSetting(path string, s Setting, model, value string) error {
 		}
 		key = append([]string{"providers", prov, "models", strconv.Itoa(i)}, key...)
 	}
-	out, err := jsonc.Set(data, key, v)
+	out, err := yamlfile.Set(data, key, v)
 	if err != nil {
 		return fmt.Errorf("update %s: %w", path, err)
 	}
@@ -269,7 +269,7 @@ func writeFile(path string, data []byte) error {
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.jsonc")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.yml")
 	if err != nil {
 		return err
 	}
@@ -295,7 +295,7 @@ func SetExtensionDisabled(path, name string, disabled bool) error {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
 	var file Config
-	if _, err := jsonc.Decode(data, &file); err != nil {
+	if _, err := yamlfile.Decode(data, &file); err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 	if slices.Contains(file.Extensions.Disabled, name) == disabled {
@@ -308,7 +308,7 @@ func SetExtensionDisabled(path, name string, disabled bool) error {
 	if list == nil {
 		list = []string{}
 	}
-	out, err := jsonc.Set(data, []string{"extensions", "disabled"}, list)
+	out, err := yamlfile.Set(data, []string{"extensions", "disabled"}, list)
 	if err != nil {
 		return fmt.Errorf("update %s: %w", path, err)
 	}
@@ -322,35 +322,35 @@ func (p Paths) GlobalFile() string { return filepath.Join(p.Home, FileName) }
 // ignored or there is no project directory apart from Home.
 func (p Paths) ProjectFile() string { return p.Project(FileName) }
 
-// ConvertLegacy writes the config file at path from the TOML file
-// (config.toml) next to it, when only that one exists. It returns a
+// ConvertLegacy writes the config file at path from the JSONC file
+// (config.jsonc) next to it, when only that one exists. It returns a
 // warning saying so, or describing why it failed.
 func ConvertLegacy(path string) string {
 	legacy := filepath.Join(filepath.Dir(path), legacyFileName)
-	ok, err := jsonc.ConvertTOML(legacy, path, nestModels)
+	ok, err := yamlfile.ConvertJSONC(legacy, path)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("%s is no longer read, and converting it to %s failed: %v", legacy, FileName, err)
 	case ok:
-		return fmt.Sprintf("converted %s to %s, which Rho now reads instead; comments were not carried over", legacy, path)
+		return fmt.Sprintf("converted %s to %s, which Rho now reads instead; %s is no longer read and can be removed", legacy, path, legacyFileName)
 	}
 	return ""
 }
 
 // readProject decodes the project config file, if there is one.
-func (p Paths) readProject() (Config, jsonc.Meta, bool) {
+func (p Paths) readProject() (Config, yamlfile.Meta, bool) {
 	path := p.ProjectFile()
 	if path == "" {
-		return Config{}, jsonc.Meta{}, false
+		return Config{}, yamlfile.Meta{}, false
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Config{}, jsonc.Meta{}, false
+		return Config{}, yamlfile.Meta{}, false
 	}
 	var c Config
-	md, err := jsonc.Decode(data, &c)
+	md, err := yamlfile.Decode(data, &c)
 	if err != nil {
-		return Config{}, jsonc.Meta{}, false
+		return Config{}, yamlfile.Meta{}, false
 	}
 	return c, md, true
 }
@@ -370,7 +370,7 @@ func (p Paths) ProjectSets(s Setting, model string) bool {
 		}
 		var global Config
 		if data, err := os.ReadFile(p.GlobalFile()); err == nil {
-			if _, err := jsonc.Decode(data, &global); err == nil {
+			if _, err := yamlfile.Decode(data, &global); err == nil {
 				_, i := global.findModel(model)
 				return i < 0
 			}

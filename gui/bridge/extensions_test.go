@@ -42,7 +42,7 @@ func main() {
 func newExtBridge(t *testing.T) (*Bridge, *fakeHost) {
 	t.Helper()
 	files := map[string]string{
-		"config.jsonc":             `{"tools": {"disabled": ["tally_reset"]}}`,
+		"config.yml":               `{"tools": {"disabled": ["tally_reset"]}}`,
 		"extensions/tally/main.go": tallyExtension,
 		"prompts/alpha.md":         "First.\n",
 		"prompts/zulu.md":          "Last.\n",

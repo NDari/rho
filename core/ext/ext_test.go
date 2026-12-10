@@ -202,7 +202,7 @@ func TestDiscoverConvertsLegacyManifest(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "rho-extension.toml"), []byte("name = \"pyext\"\ncommand = \"python3\"\nargs = [\"main.py\"]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "rho-extension.jsonc"), []byte(`{"name": "pyext", "command": "python3", "args": ["main.py"]} // mine`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	m := ext.NewManager(ext.Options{Paths: config.Paths{Home: home, ProjectDir: filepath.Join(home, "nope")}, Config: config.Defaults()})

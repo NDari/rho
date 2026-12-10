@@ -336,8 +336,8 @@ func TestThemes(t *testing.T) {
 func TestStartupErrorAndRetry(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("RHO_HOME", home)
-	cfg := filepath.Join(home, "config.jsonc")
-	if err := os.WriteFile(cfg, []byte(`{"not": valid`), 0o644); err != nil {
+	cfg := filepath.Join(home, "config.yml")
+	if err := os.WriteFile(cfg, []byte("not: [valid"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h := newFakeHost()
@@ -805,7 +805,7 @@ func newConfiguredBridge(t *testing.T, files map[string]string, steps ...fake.St
 
 func TestThemeSettingsNamingNoTheme(t *testing.T) {
 	b, _ := newConfiguredBridge(t, map[string]string{
-		"config.jsonc": `{"theme_dark": "nope"}`,
+		"config.yml": `{"theme_dark": "nope"}`,
 	})
 	th := b.Themes()
 	// theme_light is not set, so it gets its default without a warning.
@@ -817,7 +817,7 @@ func TestThemeSettingsNamingNoTheme(t *testing.T) {
 
 func TestUnknownThemeWarns(t *testing.T) {
 	b, _ := newConfiguredBridge(t, map[string]string{
-		"config.jsonc": `{"theme": "missing"}`,
+		"config.yml": `{"theme": "missing"}`,
 	})
 	th := b.Themes()
 	want := []string{`unknown theme "missing"; using system`}
@@ -828,7 +828,7 @@ func TestUnknownThemeWarns(t *testing.T) {
 
 func TestModels(t *testing.T) {
 	b, _ := newConfiguredBridge(t, map[string]string{
-		"config.jsonc": `{"providers": {"local": {"base_url": "http://localhost:9931/v1", "models": [
+		"config.yml": `{"providers": {"local": {"base_url": "http://localhost:9931/v1", "models": [
 			{"id": "small", "context_window": 8192},
 			{"id": "large", "context_window": 131072}
 		]}}}`,

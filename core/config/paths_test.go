@@ -273,7 +273,7 @@ func TestProjectSetsAndDisables(t *testing.T) {
 		{"per-model setting for another model", "", project, false, "reasoning_effort", "remote", false, "", false},
 		{"project files ignored", "", project, true, "theme", "local", false, "noisy", false},
 		{"no project config", "", "", false, "theme", "local", false, "noisy", false},
-		{"unparsable project config", "", `{"theme": }`, false, "theme", "local", false, "noisy", false},
+		{"unparsable project config", "", "theme: [", false, "theme", "local", false, "noisy", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

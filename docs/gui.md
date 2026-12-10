@@ -19,7 +19,7 @@ rho-gui -system-file FILE  # replace the system prompt (-append-system-file FILE
 rho-gui -version
 ```
 
-Configure models in `~/.rho/config.jsonc` first, as described in the [README](../README.md#quick-start) and [configuration.md](configuration.md). If Rho cannot start (for example because no model is configured yet), the window shows the error with an example configuration for a local llama.cpp server. When there is no config file yet, **Create the config file with this example** writes it and opens the project; otherwise fix the file and press **Try again**.
+Configure models in `~/.rho/config.yml` first, as described in the [README](../README.md#quick-start) and [configuration.md](configuration.md). If Rho cannot start (for example because no model is configured yet), the window shows the error with an example configuration for a local llama.cpp server. When there is no config file yet, **Create the config file with this example** writes it and opens the project; otherwise fix the file and press **Try again**.
 
 To work in another project, use `/open` (or **Open another folder…** in an empty conversation) to pick a folder. `/open path/to/project` skips the dialog. Switching starts a new session in that folder.
 
@@ -88,7 +88,7 @@ The window works like the TUI:
 
 **Settings** in the sidebar (or `/config`) changes everything in the config files with forms: the default model, retries, themes, tools, compaction, extensions, the terminal's settings, and the providers with their models. `/config KEY VALUE` still sets one value directly.
 
-- **Global** edits `~/.rho/config.jsonc`, which applies everywhere. **This project** edits the project's `.rho/config.jsonc`, which wins over it. When git doesn't ignore the project file, a note says that changes may be shared with everyone who works on the repository.
+- **Global** edits `~/.rho/config.yml`, which applies everywhere. **This project** edits the project's `.rho/config.yml`, which wins over it. When git doesn't ignore the project file, a note says that changes may be shared with everyone who works on the repository.
 - Each field shows, greyed out, the value that applies when the file doesn't set it. **Use the default** (or **Use the global value**) removes it from the file. When the project overrides a global value, the global field says so.
 - A change is saved as soon as you make it, or with **Save** in a provider's or model's form. Only what changed is written, so the file's comments stay, and the open session picks up the change at once. Extensions you turn on or off start or stop on `/reload`.
 - Under **Providers**, each card shows a provider's API, URL, models and where its API key comes from (a variable that is set, or the system keychain). Open one to change it, rename it (its models move with it), remove it, or use **Test connection**, which asks the server which models it offers. **Add a model** can fill itself in from that list; Anthropic's API also gives the context window, output limit and whether the model thinks and reads images. Built-in providers (`openai`, `openrouter`, `gemini`, `anthropic`) only need models; changing their settings overrides the built-in ones, and **Reset to built-in** removes the override.

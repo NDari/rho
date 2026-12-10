@@ -151,7 +151,7 @@ func TestBuild(t *testing.T) {
 		"overview":        {"Move with the keys.", "- enter: send", "| /docs | browse the docs |", "| /lint | run the linter (websearch) |", "| /review | review a file (prompt template) |", "| :diff | show the diff |", "| :log | run tig |", "| settings |"},
 		"commands":        {"## /tree", "## Prompt templates", "| /review | review a file |", "| /lint | run the linter | websearch |", "| :diff | show the diff | `git diff $ARGS \\| bat` | yes |", "| :log | run tig | `tig` | no |"},
 		"keys":            {"| enter | send |"},
-		"config-example":  {"# Example config", "`rho docs config example`", "```jsonc\n// Every Rho config key", "\"keep_recent\": 20000,"},
+		"config-example":  {"# Example config", "`rho docs config example`", "```yaml\n# Every Rho config key", "keep_recent: 20000"},
 		"settings":        {"`rho docs config example`", "### `bash.timeout`", "- Now: `77` (set in the global config)", "- Default: `120`", "### `theme`", "## Providers", "### `base_url`", "## Model keys", "### `context_window`"},
 		"models":          {"- In use: `m1`", "## local", "`http://localhost:9931/v1`", "the config file (in plain text)", "`X-Token`", "| `m1` (in use) | 32000 |"},
 		"tools":           {"| read | built-in | yes |", "| search | websearch | no |", "## search\n\nSearch the web.", "Built-in tools not offered here: `write`, `edit`, `bash`, `grep`, `find`, `ls`.", "## grep\n\n*Not offered here: add it to `tools.enabled` to offer it. Read-only.*"},
@@ -191,7 +191,7 @@ func TestConfigTopics(t *testing.T) {
 			t.Errorf("Find(%q) = %+v, %v; want page %s", topic, tg, ok, want)
 		}
 	}
-	if tg, _ := m.Find("config example"); m.Pages[tg.Page].File != "examples/config.jsonc" {
+	if tg, _ := m.Find("config example"); m.Pages[tg.Page].File != "examples/config.yml" {
 		t.Errorf("the example page shows file %q", m.Pages[tg.Page].File)
 	}
 }

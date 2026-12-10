@@ -41,38 +41,29 @@ func newEnv(t *testing.T, replies ...replay.Reply) *env {
 	t.Helper()
 	e := &env{t: t, home: t.TempDir(), cwd: t.TempDir(), srv: replay.New(replies...)}
 	t.Cleanup(e.srv.Close)
-	cfg := fmt.Sprintf(`{
-	"default_model": "local",
-	"max_retries":   3,
-	"update_check":  false,
-	"providers": {
-		"local": {
-			"base_url": %q,
-			"models": [
-				{
-					"id":             "local",
-					"name":           "qwen",
-					"context_window": 65536,
-					"max_output":     4096,
-				},
-				// A model without native tool calls, as gemma-3 on llama-server.
-				{
-					"id":               "xml",
-					"name":             "gemma",
-					"context_window":   32768,
-					"max_output":       4096,
-					"tool_format":      "xml",
-					"system_prompt_in": "user",
-				},
-			],
-		},
-	},
-	"compaction": {"reserve": 1000, "keep_recent": 40},
-	// Tests that run the TUI have no one to answer approval prompts.
-	"approval": {"mode": "off"},
-}
+	cfg := fmt.Sprintf(`default_model: local
+max_retries: 3
+update_check: false
+providers:
+  local:
+    base_url: %q
+    models:
+      - id: local
+        name: qwen
+        context_window: 65536
+        max_output: 4096
+      # A model without native tool calls, as gemma-3 on llama-server.
+      - id: xml
+        name: gemma
+        context_window: 32768
+        max_output: 4096
+        tool_format: xml
+        system_prompt_in: user
+compaction: {reserve: 1000, keep_recent: 40}
+# Tests that run the TUI have no one to answer approval prompts.
+approval: {mode: "off"}
 `, e.srv.URL+"/v1")
-	e.write(filepath.Join(e.home, "config.jsonc"), cfg)
+	e.write(filepath.Join(e.home, "config.yml"), cfg)
 	e.write(filepath.Join(e.cwd, "go.mod"), "module example.com/demo\n\ngo 1.25\n")
 	e.write(filepath.Join(e.cwd, "main.go"), "package main\n\nfunc main() {}\n")
 	t.Setenv("RHO_HOME", e.home)

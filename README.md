@@ -40,7 +40,7 @@ Rho looks for a new release once a day. When there is one, the TUI shows a banne
 rho update
 ```
 
-This replaces `rho` where it is. If that folder is not writable, the new version goes to `~/.local/bin` instead (`%LOCALAPPDATA%\Programs\Rho` on Windows), and Rho tells you if you need to add that folder to your `PATH`. To turn the daily check off, set `"update_check": false` in `~/.rho/config.jsonc` or set the `RHO_NO_UPDATE_CHECK` environment variable.
+This replaces `rho` where it is. If that folder is not writable, the new version goes to `~/.local/bin` instead (`%LOCALAPPDATA%\Programs\Rho` on Windows), and Rho tells you if you need to add that folder to your `PATH`. To turn the daily check off, set `update_check: false` in `~/.rho/config.yml` or set the `RHO_NO_UPDATE_CHECK` environment variable.
 
 ### With Go
 
@@ -71,23 +71,16 @@ The GUI also needs Node.js 22.12 or newer, since its web frontend is built with 
 
 ## Quick start
 
-Point Rho at a model in `~/.rho/config.jsonc` (JSON that allows comments and trailing commas). `rho init` creates the file with this example for a local OpenAI-compatible server such as llama.cpp's `llama-server` (port 9931 by default; older versions use 8080):
+Point Rho at a model in `~/.rho/config.yml` (YAML). `rho init` creates the file with this example for a local OpenAI-compatible server such as llama.cpp's `llama-server` (port 9931 by default; older versions use 8080):
 
-```jsonc
-{
-	"default_model": "local",
-	"providers": {
-		"local": {
-			"base_url": "http://localhost:9931/v1",
-			"models": [
-				{
-					"id":             "local",
-					"context_window": 65536
-				}
-			]
-		}
-	}
-}
+```yaml
+default_model: local
+providers:
+  local:
+    base_url: http://localhost:9931/v1
+    models:
+      - id: local
+        context_window: 65536
 ```
 
 Or use a hosted provider directly by setting its API key, for example `OPENAI_API_KEY`, and running `rho --model openai/<model-name>`.
@@ -111,7 +104,7 @@ rho key set openrouter    # store an API key in the system keychain (use it with
 
 In `--json` mode the last line is `{"type":"result","status":"done","answer":"...","steps":3,"usage":{...},"cost":0.01,...}`, so `tail -n 1` gives a script everything it needs. `rho -p` exits with status 1 when the turn does not finish (an error, a cancel, a blocked prompt or the step limit).
 
-See [docs/configuration.md](docs/configuration.md) for all settings, and [examples/config.jsonc](examples/config.jsonc) (`rho docs config example`) for every key with its default.
+See [docs/configuration.md](docs/configuration.md) for all settings, and [examples/config.yml](examples/config.yml) (`rho docs config example`) for every key with its default.
 
 ## Features
 

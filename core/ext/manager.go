@@ -22,16 +22,16 @@ import (
 	"github.com/NDari/rho/core/config"
 	"github.com/NDari/rho/core/events"
 	"github.com/NDari/rho/core/ext/rpc"
-	"github.com/NDari/rho/core/jsonc"
 	"github.com/NDari/rho/core/provider"
 	"github.com/NDari/rho/core/tools"
+	"github.com/NDari/rho/core/yamlfile"
 )
 
 // ManifestName is the manifest file for executable extensions.
-const ManifestName = "rho-extension.jsonc"
+const ManifestName = "rho-extension.yml"
 
-// legacyManifestName is the TOML manifest Rho read before it used JSONC.
-const legacyManifestName = "rho-extension.toml"
+// legacyManifestName is the JSONC manifest Rho read before it used YAML.
+const legacyManifestName = "rho-extension.jsonc"
 
 // Extension kinds.
 const (
@@ -481,7 +481,7 @@ func candidateAt(p string, isDir bool) (Candidate, bool, error) {
 	mpath := filepath.Join(p, ManifestName)
 	if data, err := os.ReadFile(mpath); err == nil {
 		var mf manifest
-		if _, err := jsonc.Decode(data, &mf); err != nil {
+		if _, err := yamlfile.Decode(data, &mf); err != nil {
 			return Candidate{}, false, fmt.Errorf("invalid %s: %w", ManifestName, err)
 		}
 		if mf.Command == "" {
@@ -508,11 +508,11 @@ func candidateAt(p string, isDir bool) (Candidate, bool, error) {
 	return Candidate{}, false, nil
 }
 
-// convertLegacyManifest writes the manifest in dir from its TOML manifest,
-// when only that one exists, and returns a warning saying so.
+// convertLegacyManifest writes the manifest in dir from its JSONC
+// manifest, when only that one exists, and returns a warning saying so.
 func convertLegacyManifest(dir string) string {
 	src := filepath.Join(dir, legacyManifestName)
-	ok, err := jsonc.ConvertTOML(src, filepath.Join(dir, ManifestName), nil)
+	ok, err := yamlfile.ConvertJSONC(src, filepath.Join(dir, ManifestName))
 	switch {
 	case err != nil:
 		return fmt.Sprintf("%s is no longer read, and converting it to %s failed: %v", src, ManifestName, err)

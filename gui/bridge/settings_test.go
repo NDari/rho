@@ -135,7 +135,7 @@ func TestKeyStatus(t *testing.T) {
 	t.Setenv("RHO_TEST_KEY_SET", "x")
 	t.Setenv("RHO_TEST_KEY_UNSET", "")
 	b, _ := newConfiguredBridge(t, map[string]string{
-		"config.jsonc": `{"providers": {
+		"config.yml": `{"providers": {
 			"env-set":   {"base_url": "http://localhost:9931/v1", "api_key_env": "RHO_TEST_KEY_SET"},
 			"env-unset": {"base_url": "http://localhost:9931/v1", "api_key_env": "RHO_TEST_KEY_UNSET"},
 			"raw":       {"base_url": "http://localhost:9931/v1", "api_key": "sk-test"},

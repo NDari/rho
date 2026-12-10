@@ -157,7 +157,7 @@ func TestSetExtensionEnabled(t *testing.T) {
 	if !slices.Contains(a.Config.Extensions.Disabled, "probe") || !slices.Contains(a.Agent.Config().Extensions.Disabled, "probe") {
 		t.Errorf("extensions.disabled = %v", a.Config.Extensions.Disabled)
 	}
-	if file := readFile(t, a.Paths.GlobalFile()); !strings.Contains(file, `"probe"`) {
+	if file := readFile(t, a.Paths.GlobalFile()); !strings.Contains(file, "- probe") {
 		t.Errorf("config file does not record the choice:\n%s", file)
 	}
 

@@ -289,29 +289,28 @@ func TestXMLToolOptionsValidated(t *testing.T) {
 	}
 }
 
-func TestLoadConvertsLegacyTOML(t *testing.T) {
+func TestLoadConvertsLegacyJSONC(t *testing.T) {
 	home := t.TempDir()
 	proj := t.TempDir()
-	write(t, filepath.Join(home, legacyFileName), "# mine\n[providers.local]\nbase_url = \"http://localhost:9931/v1\"\n[[models]]\nid = \"local\"\nprovider = \"local\"\n[[models]]\nid = \"big\"\nprovider = \"openai\"\n")
-	write(t, filepath.Join(proj, ".rho", legacyFileName), "theme = \"nord\"\n")
+	write(t, filepath.Join(home, legacyFileName), "// mine\n{\n\t\"default_model\": \"local\", // the one I use\n\n\t\"providers\": {\"local\": {\"base_url\": \"http://localhost:9931/v1\", \"models\": [{\"id\": \"local\"}]}},\n}\n")
+	write(t, filepath.Join(proj, ".rho", legacyFileName), `{"theme": "nord"}`)
 	p := Paths{Home: home, ProjectDir: filepath.Join(proj, ".rho")}
 	cfg, warnings, err := Load(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The models move under their providers, and the first one, which
-	// was the default, becomes default_model.
-	if cfg.DefaultModel != "local" || cfg.Theme != "nord" || len(cfg.Models) != 2 || cfg.Models[0].Provider != "local" || cfg.Models[1].Provider != "openai" {
+	if cfg.DefaultModel != "local" || cfg.Theme != "nord" || len(cfg.Models) != 1 || cfg.Models[0].Provider != "local" {
 		t.Errorf("converted config not loaded: %+v", cfg)
 	}
-	if data, _ := os.ReadFile(p.GlobalFile()); !strings.Contains(string(data), "\t\t\"openai\": {\n\t\t\t\"models\": [") || strings.Contains(string(data), `"provider"`) {
-		t.Errorf("converted file:\n%s", data)
+	want := "# Converted from config.jsonc, which Rho no longer reads.\n\n# mine\n\ndefault_model: local # the one I use\n\nproviders:\n  local:\n    base_url: http://localhost:9931/v1\n    models:\n      - id: local\n"
+	if data, _ := os.ReadFile(p.GlobalFile()); string(data) != want {
+		t.Errorf("converted file:\n%s\nwant:\n%s", data, want)
 	}
 	if len(warnings) != 2 || !containsWarning(warnings[:1], p.GlobalFile()) || !containsWarning(warnings[1:], p.ProjectFile()) {
 		t.Errorf("warnings = %q", warnings)
 	}
-	// The conversion happens once; config.toml is no longer read.
-	write(t, filepath.Join(home, legacyFileName), "default_model = \"other\"\n")
+	// The conversion happens once; config.jsonc is no longer read.
+	write(t, filepath.Join(home, legacyFileName), `{"default_model": "other"}`)
 	cfg, warnings, err = Load(p)
 	if err != nil || len(warnings) != 0 || cfg.DefaultModel != "local" {
 		t.Errorf("second load: %v %q %q", err, warnings, cfg.DefaultModel)
@@ -319,7 +318,7 @@ func TestLoadConvertsLegacyTOML(t *testing.T) {
 
 	// A broken file is reported, and Rho starts without it.
 	home = t.TempDir()
-	write(t, filepath.Join(home, legacyFileName), "theme = \n")
+	write(t, filepath.Join(home, legacyFileName), `{"theme": }`)
 	if _, warnings, err = Load(Paths{Home: home}); err != nil || !containsWarning(warnings, "no longer read") {
 		t.Errorf("broken legacy file: %v %q", err, warnings)
 	}

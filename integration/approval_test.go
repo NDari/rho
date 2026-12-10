@@ -26,7 +26,7 @@ func TestHeadlessApproval(t *testing.T) {
 				callReply("bash", `{"command": "echo ran-it"}`),
 				textReply("Done."),
 			)
-			e.write(filepath.Join(e.cwd, ".rho", "config.jsonc"), `{"approval": {"mode": "auto"}}`)
+			e.write(filepath.Join(e.cwd, ".rho", "config.yml"), `{"approval": {"mode": "auto"}}`)
 			p := e.start(t, append(tt.args, "Run it.")...)
 			lines, code := p.finish(t)
 			if code != 0 {

@@ -1,16 +1,16 @@
 # Configuration
 
-Rho reads `~/.rho/config.jsonc` (global) and `.rho/config.jsonc` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check`, `tui.keybindings` (not applied yet) and `tui.commands` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
+Rho reads `~/.rho/config.yml` (global) and `.rho/config.yml` in the project (the nearest directory with `.git`, or the working directory). Project settings override global ones, except for keys that could redirect your API keys, run code or loosen a limit: **providers, `bash.shell`, `tools.enabled`, `approval.allow_tools`, `update_check`, `tui.keybindings` (not applied yet) and `tui.commands` are only honored in the global config**. A project config can add models to a provider configured globally (or a built-in one), but not add a provider, change one's other settings or redefine a model the global config defines. It can make `approval.mode` stricter and lower `bash.max_timeout`, but not the other way round.
 
-The files are JSONC: JSON that also allows `//` and `/* */` comments and trailing commas. Keys are case-sensitive, and Rho warns about a key it doesn't know.
+The files are YAML, indented with spaces (never tabs), with `#` comments. Keys are case-sensitive, and Rho warns about a key it doesn't know. JSON is also valid YAML, so a JSON file (without comments or trailing commas) works too. See [Writing YAML](#writing-yaml) for the values that need quotes.
 
-[examples/config.jsonc](../examples/config.jsonc) lists every key with its default value and a short description: copy the keys you want to change. `rho docs config example` prints it, and `/docs config example` shows it inside Rho. `rho docs settings` (or `/docs settings`) shows each key with the value in effect.
+[examples/config.yml](../examples/config.yml) lists every key with its default value and a short description: copy the keys you want to change. `rho docs config example` prints it, and `/docs config example` shows it inside Rho. `rho docs settings` (or `/docs settings`) shows each key with the value in effect.
 
-Set `RHO_HOME` to use a directory other than `~/.rho`. `rho init` creates `~/.rho/config.jsonc` with a starting configuration for a local server (it never replaces an existing file).
+Set `RHO_HOME` to use a directory other than `~/.rho`. `rho init` creates `~/.rho/config.yml` with a starting configuration for a local server (it never replaces an existing file).
 
-The GUI's **Settings** window (see [gui.md](gui.md#settings)) edits both files with forms, providers and models included. In the TUI, `/config` changes common settings without editing the file: Up/Down select a setting and Enter cycles it through its usual values (`/config bash.timeout 45` sets any value). The change applies at once and is saved to `~/.rho/config.jsonc`, keeping the file's comments (Rho formats the file as it saves it). `reasoning_effort` applies to the current model and is saved in its entry in its provider's `models` (`default` removes it); for a model that isn't in the global file, it changes only for the session. A value set in the project config still wins the next time Rho starts.
+The GUI's **Settings** window (see [gui.md](gui.md#settings)) edits both files with forms, providers and models included. In the TUI, `/config` changes common settings without editing the file: Up/Down select a setting and Enter cycles it through its usual values (`/config bash.timeout 45` sets any value). The change applies at once and is saved to `~/.rho/config.yml`, keeping the file's comments and blank lines (Rho formats the file as it saves it). `reasoning_effort` applies to the current model and is saved in its entry in its provider's `models` (`default` removes it); for a model that isn't in the global file, it changes only for the session. A value set in the project config still wins the next time Rho starts.
 
-Earlier versions of Rho used TOML files. When it finds a `config.toml` with no `config.jsonc` next to it, it writes `config.jsonc` from it once, warns, and from then on reads only `config.jsonc`. Its `[[models]]` entries move under their providers, and when the file had no `default_model`, it is set to the first model, which was the default. It does the same for TOML themes in `~/.rho/themes/` and `rho-extension.toml` manifests. Comments in the old files are not carried over, and the old files are left in place for you to delete.
+Earlier versions of Rho used JSONC files. When it finds a `config.jsonc` with no `config.yml` next to it, it writes `config.yml` from it once, carrying the comments over, warns, and from then on reads only `config.yml`. It does the same for JSONC themes in `~/.rho/themes/` and `rho-extension.jsonc` manifests. The old files are left in place for you to delete. TOML files, from before JSONC, are no longer read or converted.
 
 ## Updates
 
@@ -18,80 +18,108 @@ Rho asks GitHub for the latest release at most once a day, when the TUI or the G
 
 ## Example
 
-```jsonc
-{
-	"default_model": "local",
-	"theme":         "system", // a theme name, or "system" (see Themes)
-	"max_retries":   3,        // retries for 429/5xx/network errors
-	"update_check":  true,     // look for a new Rho release once a day
+```yaml
+default_model: local
+theme: system # a theme name, or "system" (see Themes)
+max_retries: 3 # retries for 429/5xx/network errors
+update_check: true # look for a new Rho release once a day
 
-	"providers": {
-		// A local OpenAI-compatible server (llama.cpp, Ollama, LM Studio, vLLM...).
-		// llama.cpp's llama-server listens on port 9931 by default (older versions: 8080).
-		"local": {
-			"base_url": "http://localhost:9931/v1",
-			"models": [
-				{
-					"id":                "local",       // the name you use in Rho (--model, /model)
-					"name":              "qwen3-coder", // the model name sent to the server (defaults to id)
-					"context_window":    65536,         // local servers often don't report this; set it
-					"max_output":        8192,
-					"supports_thinking": true,
-				},
-			],
-		},
-		// A built-in provider (see Providers) needs only its models. Pricing is for
-		// cost tracking (US dollars per million tokens; the numbers here are
-		// placeholders, use your provider's prices).
-		"openai": {
-			"models": [
-				{
-					"id":               "hosted",
-					"name":             "provider-model-name",
-					"context_window":   200000,
-					"max_output":       32000,
-					"supports_images":  true,
-					"reasoning_effort": "medium",
-					"pricing":          {"input": 1.0, "output": 5.0, "cache_read": 0.1},
-				},
-			],
-		},
-	},
+providers:
+  # A local OpenAI-compatible server (llama.cpp, Ollama, LM Studio, vLLM...).
+  # llama.cpp's llama-server listens on port 9931 by default (older versions: 8080).
+  local:
+    base_url: http://localhost:9931/v1
+    models:
+      - id: local # the name you use in Rho (--model, /model)
+        name: qwen3-coder # the model name sent to the server (defaults to id)
+        context_window: 65536 # local servers often don't report this; set it
+        max_output: 8192
+        supports_thinking: true
+  # A built-in provider (see Providers) needs only its models. Pricing is for
+  # cost tracking (US dollars per million tokens; the numbers here are
+  # placeholders, use your provider's prices).
+  openai:
+    models:
+      - id: hosted
+        name: provider-model-name
+        context_window: 200000
+        max_output: 32000
+        supports_images: true
+        reasoning_effort: medium
+        pricing:
+          input: 1
+          output: 5
+          cache_read: 0.1
 
-	"bash": {
-		"timeout":     120, // default timeout in seconds
-		"max_timeout": 600, // the most the model may request
-		// "shell": "/usr/bin/zsh", // the shell bash runs in (default: bash, else sh, on the PATH; Git Bash on Windows)
-	},
+bash:
+  timeout: 120 # default timeout in seconds
+  max_timeout: 600 # the most the model may request
+  # shell: /usr/bin/zsh # the shell bash runs in (default: bash, else sh, on the PATH; Git Bash on Windows)
 
-	"tui": {
-		"side_by_side_width": 160,   // show diffs side by side at this terminal width or more
-		"show_thinking":      false, // start with thinking expanded (ctrl+t toggles)
-		"mouse_select":       true,  // drag to select text and copy it, click in the input to move the cursor; false: the terminal's own selection
-		"commands":           {},    // colon commands (:name) that run a program; see Colon commands
-	},
+tui:
+  side_by_side_width: 160 # show diffs side by side at this terminal width or more
+  show_thinking: false # start with thinking expanded (ctrl+t toggles)
+  mouse_select: true # drag to select text and copy it, click in the input to move the cursor; false: the terminal's own selection
+  commands: {} # colon commands (:name) that run a program; see Colon commands
 
-	"compaction": {
-		"auto":        true,  // false: compact only on /compact or when the server says the context is full
-		"reserve":     16000, // compact when the context comes within this many tokens of the window
-		"keep_recent": 20000, // roughly how many recent tokens to keep verbatim
-	},
+compaction:
+  auto: true # false: compact only on /compact or when the server says the context is full
+  reserve: 16000 # compact when the context comes within this many tokens of the window
+  keep_recent: 20000 # roughly how many recent tokens to keep verbatim
 
-	"extensions": {
-		"timeout":  30, // seconds per hook/command call
-		"disabled": [], // extension names not to start
-	},
+extensions:
+  timeout: 30 # seconds per hook/command call
+  disabled: [] # extension names not to start
 
-	"tools": {
-		"enabled":  ["read", "write", "edit", "bash"], // built-in tools to offer (this is the default)
-		"disabled": [],                                // tools never to offer, built-in or from extensions
-	},
+tools:
+  enabled: # built-in tools to offer (this is the default)
+    - read
+    - write
+    - edit
+    - bash
+  disabled: [] # tools never to offer, built-in or from extensions
 
-	"approval": {
-		"mode":        "auto", // when to ask before a tool call runs: off, auto or strict; see Approval
-		"allow_tools": [],     // extension tools that never ask
-	},
-}
+approval:
+  mode: auto # when to ask before a tool call runs: off, auto or strict; see Approval
+  allow_tools: [] # extension tools that never ask
+```
+
+## Writing YAML
+
+Most values need no quotes. Rho reads a value as text wherever text is expected, so `name: 1.10` is `"1.10"` and `mode: off` is `"off"`. It writes such values in quotes (`mode: "off"`), for other YAML tools that would read them as a number or a boolean. Quote a value, with `"..."` or `'...'`, when it:
+
+- **starts with `#`**, such as a color: unquoted, `#` starts a comment and the value is empty. Rho stops with an error naming the line when a color is left out this way.
+- **contains ` #`** (a space, then `#`): everything from there is a comment, without an error. `api_key: abc #1` is `abc`. Commands in `tui.commands` and API keys are where this happens.
+- **contains `: `**, such as a command line: an error.
+- **starts with** `!`, `&`, `*`, `@`, a backtick, `%`, `[`, `{`, `|`, `>`, `- ` or `? `: an error, or (`!`) a YAML tag, which Rho rejects.
+- **starts or ends with spaces** you want kept.
+
+In double quotes a backslash starts an escape, so a Windows path like `"C:\Program Files"` turns `\P` into another character. Leave Windows paths unquoted or use single quotes: `shell: 'C:\Program Files\Git\bin\bash.exe'`. Inside single quotes, write `'` twice.
+
+Booleans are only `true` and `false`; `yes`, `no`, `on` and `off` are an error where a boolean is expected. Indent with spaces: a tab is an error. A key set twice in one mapping is an error. Long text, such as a command, can go in a block, which needs no quotes:
+
+```yaml
+tui:
+  commands:
+    review:
+      run: |
+        git diff main... | less -R
+```
+
+Anchors and merge keys work, for example to share settings between models:
+
+```yaml
+providers:
+  local:
+    base_url: http://localhost:9931/v1
+    models:
+      - &local
+        id: small
+        context_window: 32768
+        tool_format: xml
+      - <<: *local
+        id: large
+        context_window: 131072
 ```
 
 ## Tools
@@ -102,33 +130,38 @@ Rho has seven built-in tools: `read`, `write`, `edit` and `bash`, offered by def
 - `tools.disabled` removes tools by name, including extension tools, and wins over both. The extension itself keeps running, and `/extensions` marks the tool as disabled. A name that matches no tool gets a warning, so a typo like `bassh` does not leave `bash` on unnoticed.
 - Whenever `bash` is not offered, `grep`, `find` and `ls` are added unless disabled. A read-only assistant is `--tools read`. An extension tool with one of those names replaces the built-in one, unless you listed the built-in yourself.
 - Side conversations (`/aside`) always get the read-only built-ins that are not disabled.
-- A project's `.rho/config.jsonc` can add to `tools.disabled` but cannot set `tools.enabled`.
+- A project's `.rho/config.yml` can add to `tools.disabled` but cannot set `tools.enabled`.
 - `bash` runs commands with `bash`, or `sh` when there is no `bash`, found on the `PATH`; on Windows it looks for Git Bash. `bash.shell` (global config only) names another shell. On Windows it is also the shell for `/shell`, colon commands and shell lines.
 
 For example, to also offer the search tools in normal sessions:
 
-```jsonc
-{
-	"tools": {
-		"enabled": ["read", "write", "edit", "bash", "grep", "find", "ls"],
-	},
-}
+```yaml
+tools:
+  enabled:
+    - read
+    - write
+    - edit
+    - bash
+    - grep
+    - find
+    - ls
 ```
 
 ## Colon commands
 
 A colon command is a shell line saved under a name. `tui.commands` adds them to the TUI (not the GUI, which lists them as unavailable): each runs a program in the terminal, as `/shell` does, and returns to Rho when it exits. You run one by typing a colon and its name at the start of the input (`:diff`); typing `:` lists them. Only the global config can set them, since a project's commands would run whatever a cloned repository defines.
 
-```jsonc
-{
-	"tui": {
-		"commands": {
-			"diff": {"run": "git diff $ARGS | bat", "description": "show the diff"},
-			"grep": {"run": "rg --pretty $1 | less -R"},
-			"log":  {"run": "tig", "pause": false},
-		},
-	},
-}
+```yaml
+tui:
+  commands:
+    diff:
+      run: git diff $ARGS | bat
+      description: show the diff
+    grep:
+      run: rg --pretty $1 | less -R
+    log:
+      run: tig
+      pause: false
 ```
 
 - `run` is the command line. It runs in your shell (`$SHELL`, or Git Bash on Windows), in the working directory, so it uses your shell's syntax.
@@ -169,7 +202,7 @@ The prompt shows the command, path or arguments. Answers: **yes**; **yes for the
 
 - **Approval is not a sandbox.** An allowed command can do anything you can, and even a harmless-looking `go test` runs code the model just wrote. For untrusted work, run Rho in a container or VM.
 - Rho cannot see what an extension tool does, so it goes by the tool's own read-only flag. `approval.allow_tools` lists extension tools to run without asking.
-- A project's `.rho/config.jsonc` can make `approval.mode` stricter, never looser, and cannot set `approval.allow_tools`.
+- A project's `.rho/config.yml` can make `approval.mode` stricter, never looser, and cannot set `approval.allow_tools`.
 - `rho -p` and RPC mode never ask: by default they run every call; `--approval deny` declines the calls that would ask, and the model is told why.
 - Each tool result in the session records how it was allowed or declined.
 
@@ -209,16 +242,12 @@ Without an entry in `models` you can still use any model as `provider/name`, e.g
 
 Providers such as Anthropic keep a prompt cached for a few minutes after the last request that used it. When you step away for longer, the next turn writes the whole conversation to the cache again, which for a long conversation costs more than the turn itself. With `idle_compaction` on, Rho compacts the conversation 30 seconds before the cache expires, while the summary request can still read it from the cache, so the next turn writes only the summary and the recent turns:
 
-```jsonc
-{
-	"providers": {
-		"anthropic": {
-			"idle_compaction": true,
-			"idle_compaction_min_tokens": 50000, // the default; smaller contexts are left alone
-			"cache_ttl": 300,                    // the default: Anthropic's 5-minute cache
-		},
-	},
-}
+```yaml
+providers:
+  anthropic:
+    idle_compaction: true
+    idle_compaction_min_tokens: 50000 # the default; smaller contexts are left alone
+    cache_ttl: 300 # the default: Anthropic's 5-minute cache
 ```
 
 It runs once per idle period, only on the main conversation, and only in a running TUI, GUI or RPC session. A message you send while it runs cancels it and goes out at once. Compaction keeps `compaction.keep_recent` tokens verbatim; the rest becomes a summary, so some detail of older turns is lost, as with any compaction. Leave it off for local servers such as llama-server, which keep the last prompt until another request replaces it.
@@ -234,14 +263,10 @@ echo "$KEY" | rho key set openrouter   # or reads it from stdin
 
 and point the provider at it in the global config:
 
-```jsonc
-{
-	"providers": {
-		"openrouter": {
-			"api_key_keyring": "openrouter",
-		},
-	},
-}
+```yaml
+providers:
+  openrouter:
+    api_key_keyring: openrouter
 ```
 
 Rho uses `api_key` if set, then the `api_key_env` variable if it is set, then the keychain, so a variable still overrides a stored key. `rho key rm openrouter` removes the key. In the GUI, a provider's settings have a field to store the key and show whether one is stored. Linux machines without a desktop session (servers, SSH, containers) usually have no keychain; use `api_key_env` there.
@@ -250,25 +275,22 @@ Rho uses `api_key` if set, then the `api_key_env` variable if it is set, then th
 
 The built-in `anthropic` provider uses the Messages API with a key from the [Claude Console](https://platform.claude.com/settings/keys) in `ANTHROPIC_API_KEY`. Rho never uses a claude.ai sign-in (a Pro or Max subscription can't be used by other tools), and it ignores Anthropic credentials found elsewhere in the environment, so the key in `api_key_env` is the only one sent. List the models you use, with `supports_thinking` so they think and you see summaries of it:
 
-```jsonc
-{
-	"providers": {
-		"anthropic": {
-			"models": [
-				{
-					"id":                "opus",
-					"name":              "claude-opus-5-5",
-					"context_window":    1000000,
-					"max_output":        128000,
-					"supports_thinking": true,
-					"supports_images":   true,
-					"reasoning_effort":  "high",
-					"pricing":           {"input": 4.0, "output": 20.0, "cache_read": 0.2, "cache_write": 5.0},
-				},
-			],
-		},
-	},
-}
+```yaml
+providers:
+  anthropic:
+    models:
+      - id: opus
+        name: claude-opus-5-5
+        context_window: 1000000
+        max_output: 128000
+        supports_thinking: true
+        supports_images: true
+        reasoning_effort: high
+        pricing:
+          input: 4
+          output: 20
+          cache_read: 0.2
+          cache_write: 5
 ```
 
 `reasoning_effort` is sent as the API's effort (`low`, `medium`, `high`, `xhigh` or `max`); without it the model's default applies. Rho caches the system prompt and the conversation so far (5-minute cache), which makes long sessions much cheaper. The prices above are examples; check Anthropic's pricing page.
@@ -297,19 +319,15 @@ Each provider lists its models in `models`:
 
 Some models and gateways don't support tool calls. Set `"tool_format": "xml"` on the provider (or on individual models) and Rho describes the tools in the prompt, the model calls them by writing XML blocks, and Rho turns those into ordinary tool calls:
 
-```jsonc
-{
-	"providers": {
-		"gateway": {
-			"base_url":            "https://gateway.example.com/v1",
-			"api_key_env":         "GATEWAY_API_KEY",
-			"tool_format":         "xml",
-			"system_prompt_in":    "user", // for gateways that drop or override system messages
-			"requests_per_minute": 120,
-			"tokens_per_minute":   500000,
-		},
-	},
-}
+```yaml
+providers:
+  gateway:
+    base_url: https://gateway.example.com/v1
+    api_key_env: GATEWAY_API_KEY
+    tool_format: xml
+    system_prompt_in: user # for gateways that drop or override system messages
+    requests_per_minute: 120
+    tokens_per_minute: 500000
 ```
 
 Values are written raw, without JSON escaping, which also makes code edits more reliable for some models that do support native tools.
@@ -331,15 +349,13 @@ The tool descriptions are part of every request. They sit at the start of the pr
 - Smaller context windows mean more frequent compaction. Set `context_window` to the server's actual context size (for llama.cpp, the `-c` value). When models with different windows share a config, `compaction_reserve` and `compaction_keep_recent` on a model replace the global `compaction` values for it, for example a smaller reserve and keep for a 32K model.
 - A thinking model can think until no room is left to answer. `thinking_budget` on the model caps the thinking of each reply: Rho sends it as `thinking_budget_tokens`, and `llama-server` ends the thinking there and lets the model answer. It needs `--reasoning on` (or the model's default) on the server, and replaces a server-wide `--reasoning-budget` for that model. It applies to compaction summaries too.
 
-```jsonc
-{
-	"id":                     "local",
-	"context_window":         32768,
-	"supports_thinking":      true,
-	"thinking_budget":        8192,
-	"compaction_reserve":     6000,
-	"compaction_keep_recent": 8000,
-}
+```yaml
+id: local
+context_window: 32768
+supports_thinking: true
+thinking_budget: 8192
+compaction_reserve: 6000
+compaction_keep_recent: 8000
 ```
 
 ## Themes
@@ -363,17 +379,15 @@ One theme colors everything: the TUI, the GUI, syntax highlighting, Markdown, di
 
 ### Your own themes
 
-A theme is a JSONC file in `~/.rho/themes/`, named after the file (`~/.rho/themes/mine.jsonc` is `mine`) unless it sets `name`. It starts from `base` (any theme; `gruvbox-dark` when not set) and changes only what it sets:
+A theme is a YAML file in `~/.rho/themes/`, named after the file (`~/.rho/themes/mine.yml` is `mine`) unless it sets `name`. It starts from `base` (any theme; `gruvbox-dark` when not set) and changes only what it sets:
 
-```jsonc
-{
-	"base":   "nord",
-	"accent": "#ebcb8b",
-	"chroma": "nord",
-}
+```yaml
+base: nord
+accent: '#ebcb8b'
+chroma: nord
 ```
 
-Colors are `#rrggbb`, or ANSI 256 numbers such as `"39"` (but a color worked out from others needs hex ones). The roles:
+Colors are `#rrggbb`, in quotes (`"#ebcb8b"`: unquoted, `#` starts a comment), or ANSI 256 numbers such as `39` (but a color worked out from others needs hex ones). The roles:
 
 | Role | Used for |
 |---|---|
@@ -403,14 +417,14 @@ A role that neither the theme nor its base sets is worked out from the others: `
 | `~/.rho/skills/*/SKILL.md`, `.rho/skills/*/SKILL.md` | skills (name and description are listed in the prompt; the model reads the file on demand) |
 | `~/.rho/prompts/*.md`, `.rho/prompts/*.md` | prompt templates, available as `/name args`, with `$ARGS` and `$1`, `$2`... |
 | `.rho/COMPACT.md` or `~/.rho/COMPACT.md` | replaces the compaction instructions |
-| `~/.rho/themes/*.jsonc` | color themes, see [Themes](#themes) |
+| `~/.rho/themes/*.yml` | color themes, see [Themes](#themes) |
 | `~/.rho/extensions/`, `.rho/extensions/` | extensions, see [extensions.md](extensions.md) |
 
 Use `/context` to see exactly what is sent to the model and what each part costs.
 
 The system prompt is built from these files on a session's first request and then kept, so the start of every request stays the same and the provider's prompt cache keeps working. Edits to `AGENTS.md`, `SYSTEM.md` or a skill, including ones the model makes, take effect after `/reload`, after compaction, or in the next session. Switching model or session, or changing the tools, also rebuilds it.
 
-`--no-project-context` ignores every file in this table that comes from the project (the `.rho/` directory and `AGENTS.md` files) and the project's `.rho/config.jsonc`, for running on a checkout you don't trust. `--system-file <file>` replaces the system prompt and `--append-system-file <file>` adds to it, without putting anything in the project. For example, a read-only pull request reviewer in CI:
+`--no-project-context` ignores every file in this table that comes from the project (the `.rho/` directory and `AGENTS.md` files) and the project's `.rho/config.yml`, for running on a checkout you don't trust. `--system-file <file>` replaces the system prompt and `--append-system-file <file>` adds to it, without putting anything in the project. For example, a read-only pull request reviewer in CI:
 
 ```bash
 gh pr diff 123 | rho -p --no-project-context --tools read --system-file reviewer.md "Review this pull request."

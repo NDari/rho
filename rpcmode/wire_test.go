@@ -37,7 +37,7 @@ func startRaw(t *testing.T) *rawClient {
 		"models":   [{"id": "m", "context_window": 32000}, {"id": "n", "context_window": 8000}],
 	}},
 }`, srv.URL)
-	if err := os.WriteFile(filepath.Join(home, "config.jsonc"), []byte(cfg), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.yml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	inR, inW := io.Pipe()

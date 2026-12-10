@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/NDari/rho"
-	"github.com/NDari/rho/core/jsonc"
+	"github.com/NDari/rho/core/yamlfile"
 )
 
 // exampleFile is the example config with every key at its default.
-const exampleFile = "examples/config.jsonc"
+const exampleFile = "examples/config.yml"
 
 // treeOf turns v into JSON values.
 func treeOf(t *testing.T, v any) map[string]any {
@@ -110,7 +110,7 @@ func checkKeys(t *testing.T, where string, obj map[string]any, keys []string, fi
 	}
 }
 
-// TestExampleConfigFile checks that examples/config.jsonc (printed by
+// TestExampleConfigFile checks that examples/config.yml (printed by
 // rho docs config example) loads without warnings and lists every config
 // key with its default value, so it stays up to date with the code.
 func TestExampleConfigFile(t *testing.T) {
@@ -120,21 +120,18 @@ func TestExampleConfigFile(t *testing.T) {
 	}
 
 	home, cwd := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(home, "config.jsonc"), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, FileName), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, warnings, err := Load(Paths{Home: home, Cwd: cwd, ProjectRoot: cwd, ProjectDir: filepath.Join(cwd, ".rho")}); err != nil || len(warnings) > 0 {
 		t.Fatalf("%s does not load cleanly: %v %q", exampleFile, err, warnings)
 	}
 
-	std, err := jsonc.Standardize(data)
+	tree, err := yamlfile.Tree(data, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file map[string]any
-	if err := json.Unmarshal(std, &file); err != nil {
-		t.Fatal(err)
-	}
+	file := treeOf(t, tree)
 
 	// Top-level keys, with the defaults of Defaults().
 	checkKeys(t, "file", file, jsonKeys(reflect.TypeFor[Config](), "", true), FileFields, treeOf(t, Defaults()), "providers")

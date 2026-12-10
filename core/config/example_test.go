@@ -36,10 +36,10 @@ func TestCreateExample(t *testing.T) {
 		t.Fatalf("file was changed: %q", data)
 	}
 
-	// A legacy config.toml is converted instead.
+	// A legacy config.jsonc is converted instead.
 	home = t.TempDir()
 	p = Paths{Home: home}
-	write(t, filepath.Join(home, legacyFileName), "theme = \"nord\"\n")
+	write(t, filepath.Join(home, legacyFileName), `{"theme": "nord"} // mine`)
 	if err := CreateExample(p.GlobalFile()); err == nil || !strings.Contains(err.Error(), "converted") {
 		t.Fatalf("legacy file: %v", err)
 	}

@@ -10,55 +10,46 @@ import (
 )
 
 func TestSaveSetting(t *testing.T) {
-	models := "{\n" +
-		"\t\"default_model\": \"b\",\n" +
-		"\t\"providers\": {\n" +
-		"\t\t\"p\": {\n" +
-		"\t\t\t\"base_url\": \"http://localhost:9931/v1\",\n" +
-		"\t\t\t\"models\": [\n" +
-		"\t\t\t\t{\"id\": \"a\", \"max_output\": 100},\n" +
-		"\t\t\t\t// the second one\n" +
-		"\t\t\t\t{\n" +
-		"\t\t\t\t\t\"id\":               \"b\", // mine\n" +
-		"\t\t\t\t\t\"max_output\":       200,\n" +
-		"\t\t\t\t\t\"reasoning_effort\": \"low\",\n" +
-		"\t\t\t\t},\n" +
-		"\t\t\t],\n" +
-		"\t\t},\n" +
-		"\t},\n" +
-		"}\n"
+	models := "default_model: b\n" +
+		"providers:\n" +
+		"  p:\n" +
+		"    base_url: http://localhost:9931/v1\n" +
+		"    models:\n" +
+		"      - id: a\n" +
+		"        max_output: 100\n" +
+		"      # the second one\n" +
+		"      - id: b # mine\n" +
+		"        max_output: 200\n" +
+		"        reasoning_effort: low\n"
 	tests := []struct {
 		name, in, key, model, value string
 		want                        string
 		err                         error
 	}{
-		{name: "new file", key: "theme", value: "light",
-			want: "{\n\t\"theme\": \"light\"\n}\n"},
-		{name: "new file, table", key: "bash.timeout", value: "60",
-			want: "{\n\t\"bash\": {\n\t\t\"timeout\": 60\n\t}\n}\n"},
+		{name: "new file", key: "theme", value: "light", want: "theme: light\n"},
+		{name: "new file, table", key: "bash.timeout", value: "60", want: "bash:\n  timeout: 60\n"},
 		{name: "replace keeps comments",
-			in:  "// top\n{\n\t\"theme\": \"dark\", // mine\n\t\"bash\": {\"timeout\": 5},\n}\n",
+			in:  "# top\ntheme: dark # mine\n\nbash: {timeout: 5}\n",
 			key: "theme", value: "light",
-			want: "// top\n{\n\t\"theme\": \"light\", // mine\n\t\"bash\":  {\"timeout\": 5},\n}\n"},
+			want: "# top\ntheme: light # mine\n\nbash: {timeout: 5}\n"},
 		{name: "same key in another table is left alone",
-			in:  "{\n\t\"extensions\": {\"timeout\": 30},\n\t\"bash\": {\"timeout\": 5},\n}\n",
+			in:  "extensions:\n  timeout: 30\nbash:\n  timeout: 5\n",
 			key: "bash.timeout", value: "60",
-			want: "{\n\t\"extensions\": {\"timeout\": 30},\n\t\"bash\":       {\"timeout\": 60},\n}\n"},
+			want: "extensions:\n  timeout: 30\nbash:\n  timeout: 60\n"},
 		{name: "add to existing table",
-			in:  "{\n\t\"bash\": {\n\t\t\"timeout\": 5,\n\t},\n}\n",
+			in:  "bash:\n  timeout: 5\n",
 			key: "bash.max_timeout", value: "600",
-			want: "{\n\t\"bash\": {\n\t\t\"timeout\":     5,\n\t\t\"max_timeout\": 600,\n\t},\n}\n"},
+			want: "bash:\n  timeout: 5\n  max_timeout: 600\n"},
+		{name: "flow style is kept", in: "bash: {timeout: 5}\n", key: "bash.max_timeout", value: "600",
+			want: "bash: {timeout: 5, max_timeout: 600}\n"},
 		{name: "bool", in: "{}\n", key: "compaction.auto", value: "false",
-			want: "{\"compaction\": {\n\t\"auto\": false\n}}\n"},
+			want: "compaction:\n  auto: false\n"},
 		{name: "replace per-model", in: models, key: "reasoning_effort", model: "b", value: "high",
-			want: strings.Replace(models, `"low"`, `"high"`, 1)},
+			want: strings.Replace(models, "low", "high", 1)},
 		{name: "add per-model", in: models, key: "reasoning_effort", model: "a", value: "medium",
-			want: strings.Replace(models, `{"id": "a", "max_output": 100}`, `{"id": "a", "max_output": 100, "reasoning_effort": "medium"}`, 1)},
+			want: strings.Replace(models, "max_output: 100\n", "max_output: 100\n        reasoning_effort: medium\n", 1)},
 		{name: "remove per-model (optional, empty)", in: models, key: "reasoning_effort", model: "b", value: "",
-			want: strings.Replace(strings.Replace(strings.Replace(models,
-				"\t\t\t\t\t\"reasoning_effort\": \"low\",\n", "", 1),
-				`"id":               "b"`, `"id":         "b"`, 1),
-				`"max_output":       200`, `"max_output": 200`, 1)},
+			want: strings.Replace(models, "        reasoning_effort: low\n", "", 1)},
 		{name: "model not in file", in: models, key: "reasoning_effort", model: "c", value: "high", err: ErrModelNotInFile},
 	}
 	for _, tt := range tests {
@@ -124,7 +115,7 @@ func TestNext(t *testing.T) {
 func TestSaveSettingRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := os.WriteFile(path, []byte("// keep me\n{\n\t\"bash\": {\n\t\t\"timeout\": 5,\n\t},\n}\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("# keep me\nbash:\n  timeout: 5\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := LookupSetting("bash.timeout")
@@ -143,7 +134,7 @@ func TestSaveSettingRoundTrip(t *testing.T) {
 		t.Errorf("mode = %v, want 0600", fi.Mode().Perm())
 	}
 	data, _ := os.ReadFile(path)
-	if string(data) != "// keep me\n{\n\t\"bash\": {\n\t\t\"timeout\": 300,\n\t},\n}\n" {
+	if string(data) != "# keep me\nbash:\n  timeout: 300\n" {
 		t.Errorf("file = %q", data)
 	}
 }
@@ -216,12 +207,12 @@ func TestSetExtensionDisabled(t *testing.T) {
 		disabled bool
 		want     string
 	}{
-		{"new file", "", "a", true, "{\n\t\"extensions\": {\n\t\t\"disabled\": [\"a\"]\n\t}\n}\n"},
-		{"add to list", "{\n\t\"extensions\": {\n\t\t\"timeout\":  30,\n\t\t\"disabled\": [\"a\"], // off\n\t},\n}\n", "b", true,
-			"{\n\t\"extensions\": {\n\t\t\"timeout\":  30,\n\t\t\"disabled\": [\"a\", \"b\"], // off\n\t},\n}\n"},
-		{"already there", "{\"extensions\": {\"disabled\": [\"a\"]}}", "a", true, "{\"extensions\": {\"disabled\": [\"a\"]}}"},
-		{"remove last", "{\"extensions\": {\"disabled\": [\"a\"]}}\n", "a", false, "{\"extensions\": {\"disabled\": []}}\n"},
-		{"remove missing", "{\"theme\": \"dark\"}", "a", false, "{\"theme\": \"dark\"}"},
+		{"new file", "", "a", true, "extensions:\n  disabled:\n    - a\n"},
+		{"add to list", "extensions:\n  timeout: 30\n  disabled: # off\n    - a\n", "b", true,
+			"extensions:\n  timeout: 30\n  disabled: # off\n    - a\n    - b\n"},
+		{"already there", "extensions: {disabled: [a]}", "a", true, "extensions: {disabled: [a]}"},
+		{"remove last", "extensions:\n  disabled:\n    - a\n", "a", false, "extensions:\n  disabled: []\n"},
+		{"remove missing", "theme: dark", "a", false, "theme: dark"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

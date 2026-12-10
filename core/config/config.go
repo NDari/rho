@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NDari/rho/core/jsonc"
+	"github.com/NDari/rho/core/yamlfile"
 )
 
 // Provider types understood by the provider registry.
@@ -433,10 +433,10 @@ func FindProjectRoot(dir string) string {
 }
 
 // FileName is the name of the global and project config files.
-const FileName = "config.jsonc"
+const FileName = "config.yml"
 
-// legacyFileName is the TOML config file Rho read before it used JSONC.
-const legacyFileName = "config.toml"
+// legacyFileName is the JSONC config file Rho read before it used YAML.
+const legacyFileName = "config.jsonc"
 
 // Load reads the global and project config files and merges them over the
 // defaults. Warnings describe ignored or discouraged settings.
@@ -498,7 +498,7 @@ var restrictedProjectKeys = []string{"bash.shell", "tools.enabled", "approval.al
 
 func mergeFile(cfg *Config, path string, data []byte, project bool, warnings *[]string) error {
 	var file Config
-	md, err := jsonc.Decode(data, &file)
+	md, err := yamlfile.Decode(data, &file)
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}

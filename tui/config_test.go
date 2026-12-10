@@ -17,7 +17,7 @@ func TestConfigPickerCyclesAndSaves(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("RHO_HOME", home)
 	cfgPath := filepath.Join(home, config.FileName)
-	if err := os.WriteFile(cfgPath, []byte("// my settings\n{\n\t\"theme\": \"dark\",\n\n\t\"bash\": {\n\t\t\"timeout\": 120,\n\t},\n}\n"), 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("# my settings\ntheme: dark\n\nbash:\n  timeout: 120\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	a, err := app.New(app.Options{Cwd: t.TempDir(), Model: "openai/test-model", NoExtensions: true})
@@ -48,7 +48,7 @@ func TestConfigPickerCyclesAndSaves(t *testing.T) {
 		t.Errorf("row title = %q", it.title)
 	}
 	data, _ := os.ReadFile(cfgPath)
-	if want := "// my settings\n{\n\t\"theme\": \"dark\",\n\n\t\"bash\": {\n\t\t\"timeout\": 30,\n\t},\n}\n"; string(data) != want {
+	if want := "# my settings\ntheme: dark\n\nbash:\n  timeout: 30\n"; string(data) != want {
 		t.Errorf("config file = %q, want %q", data, want)
 	}
 
@@ -71,7 +71,7 @@ func TestThemePickerPreviews(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("RHO_HOME", home)
 	cfgPath := filepath.Join(home, config.FileName)
-	if err := os.WriteFile(cfgPath, []byte("{\n\t\"theme\": \"nord\"\n}\n"), 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("theme: nord\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	a, err := app.New(app.Options{Cwd: t.TempDir(), Model: "openai/test-model", NoExtensions: true})
@@ -106,7 +106,7 @@ func TestThemePickerPreviews(t *testing.T) {
 	m.handleKey(down)
 	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	data, _ := os.ReadFile(cfgPath)
-	if m.theme.Name != "one-dark" || string(data) != "{\n\t\"theme\": \"one-dark\"\n}\n" {
+	if m.theme.Name != "one-dark" || string(data) != "theme: one-dark\n" {
 		t.Errorf("enter: theme %q, config %q", m.theme.Name, data)
 	}
 
@@ -129,19 +129,12 @@ func TestConfigPerModelAndThinking(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("RHO_HOME", home)
 	cfgPath := filepath.Join(home, config.FileName)
-	file := `{
-	"default_model": "m",
-	"providers": {
-		"p": {
-			"base_url": "http://localhost:8080/v1",
-			"models": [
-				{
-					"id": "m"
-				}
-			]
-		}
-	}
-}
+	file := `default_model: m
+providers:
+  p:
+    base_url: http://localhost:8080/v1
+    models:
+      - id: m
 `
 	if err := os.WriteFile(cfgPath, []byte(file), 0o644); err != nil {
 		t.Fatal(err)
@@ -161,12 +154,7 @@ func TestConfigPerModelAndThinking(t *testing.T) {
 		t.Fatalf("effort = %q, want low", got)
 	}
 	data, _ := os.ReadFile(cfgPath)
-	if want := strings.Replace(file, `
-					"id": "m"
-`, `
-					"id":               "m",
-					"reasoning_effort": "low"
-`, 1); string(data) != want {
+	if want := file + "        reasoning_effort: low\n"; string(data) != want {
 		t.Errorf("config file = %q", data)
 	}
 	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})

@@ -241,13 +241,13 @@ func TestSelect(t *testing.T) {
 func TestGitIgnored(t *testing.T) {
 	root := t.TempDir()
 	for name, data := range map[string]string{
-		".git/HEAD":         "ref: refs/heads/main\n",
-		".gitignore":        "/private/\n",
-		".ignore":           ".rho/\n", // git doesn't read it
-		"sub/.gitignore":    "*.local\n",
-		"private/a.jsonc":   "",
-		".rho/config.jsonc": "",
-		"sub/x.local":       "",
+		".git/HEAD":       "ref: refs/heads/main\n",
+		".gitignore":      "/private/\n",
+		".ignore":         ".rho/\n", // git doesn't read it
+		"sub/.gitignore":  "*.local\n",
+		"private/a.jsonc": "",
+		".rho/config.yml": "",
+		"sub/x.local":     "",
 	} {
 		p := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -258,10 +258,10 @@ func TestGitIgnored(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]bool{
-		"private/a.jsonc":   true,
-		".rho/config.jsonc": false,
-		"sub/x.local":       true,
-		"sub/y.jsonc":       false,
+		"private/a.jsonc": true,
+		".rho/config.yml": false,
+		"sub/x.local":     true,
+		"sub/y.jsonc":     false,
 	} {
 		in, got := GitIgnored(filepath.Join(root, path))
 		if !in || got != want {

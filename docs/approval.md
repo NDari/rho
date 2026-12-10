@@ -51,13 +51,11 @@ Every call falls into one class:
 | bash | every `bash` call | run | ask | ask |
 | other | extension tools that do not declare `read_only`, unless in `approval.allow_tools` | run | ask | ask |
 
-```jsonc
-{
-	"approval": {
-		"mode": "auto",         // off, auto or strict
-		"allow_tools": ["deploy_preview"], // extension tools that never ask (global config only)
-	},
-}
+```yaml
+approval:
+  mode: auto # off, auto or strict
+  allow_tools: # extension tools that never ask (global config only)
+    - deploy_preview
 ```
 
 **Project config** may set a stricter `mode` (`strict` over `auto` over `off`) but not `allow_tools`, so a repository cannot allow its own tools. This fits the existing restricted keys (spec §13).
